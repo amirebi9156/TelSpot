@@ -295,6 +295,12 @@ async def ask_lyrics(bot: Bot, m: Message) -> None:
     await tg_call(lambda: bot.send_message(m.chat.id, PROMPT_LYRICS, reply_markup=ForceReply()))
 
 
+def lyr_mode_button(uid: int, token: str) -> tuple[str, str]:
+    import lyrics
+    on = lyrics.fa_pref(uid)
+    return ("🌐  English + Persian ✅" if on else "🌐  English + Persian ⬜"), f"lm:{token}"
+
+
 async def do_lyrics_search(bot: Bot, m: Message, query: str) -> None:
     import lyrics
     parts = re.split(r"\s+[-–—]\s+", query.strip(), maxsplit=1)
@@ -311,6 +317,7 @@ async def do_lyrics_search(bot: Bot, m: Message, query: str) -> None:
         LYR.clear()
     LYR[token] = found
     rows = [[B(f"📝  {cut(c['artist'] + ' — ' + c['title'], 44)}", f"lg:{token}:{i}")] for i, c in enumerate(found)]
+    rows.append([B(*lyr_mode_button(m.from_user.id, token))])
     rows.append([B("‹ Menu", "m:main")])
     await say(bot, m, f"📝 <b>{esc(query)}</b>\n<blockquote>Pick the song to get its lyrics.</blockquote>", KB(rows))
 
@@ -847,7 +854,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -890,6 +897,24 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         if cmd == "rc":
             return spawn(recognize_clip(bot, src))
         return await LYRICS_HOOK["audio"](bot, src, uid)  # set by bot.py
+    if cmd == "lm":  # toggle "English + Persian" for this person's lyrics
+        import lyrics
+        lyrics.set_fa_pref(uid, not lyrics.fa_pref(uid))
+        await cb.answer("English + Persian" if lyrics.fa_pref(uid) else "English only")
+        try:
+            kb = msg.reply_markup.inline_keyboard
+            kb[-2][0] = B(*lyr_mode_button(uid, p[1]))
+            await tg_call(lambda: msg.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=kb)))
+        except Exception as e:
+            log.debug("lm edit: %s", e)
+        return
+    if cmd == "lfa":  # button under delivered lyrics: switch this song to / from the translated version
+        import lyrics
+        ent = lyrics.PENDING.get(p[1])
+        if not ent:
+            return await cb.answer("Search again, this button expired.", show_alert=True)
+        await cb.answer("🌐 Translating…" if p[2] == "1" else "📝")
+        return await lyrics.deliver(bot, None, ent[0], ent[1], ent[2], dest=uid, fa=p[2] == "1")
     if cmd == "noop":
         return await cb.answer()
     if cmd == "m":

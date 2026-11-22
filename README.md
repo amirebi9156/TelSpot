@@ -6,7 +6,7 @@ Your music, in Telegram. One private supergroup with Topics, and a light bot (si
 
 1. **Playlists**: every Spotify playlist becomes a topic; its tracks are uploaded as audio and new tracks are picked up automatically. The playlist cover is posted (and pinned) at the top of its topic.
 2. **New releases**: watches the artists you choose on **YouTube** and **SoundCloud** and posts each new song to one topic (`🆕 New Releases`) as soon as *any* platform shows it first. The copy that appears later on another platform is skipped.
-3. **Lyrics**: no button under songs (keeps the group clean). Open the bot in private and send a song name or the music file, or reply to a song in the group with `/lyrics` (or the word `lyrics` / `متن` / `تکست`). Lyrics always arrive in your private chat with the bot (press Start there once). Source: [LRCLIB](https://lrclib.net).
+3. **Lyrics** (optionally with a **line-by-line Persian translation**: toggle “English + Persian” in the lyrics list, or tap the button under any lyrics; each English line is followed by its Persian line).: no button under songs (keeps the group clean). Open the bot in private and send a song name or the music file, or reply to a song in the group with `/lyrics` (or the word `lyrics` / `متن` / `تکست`). Lyrics always arrive in your private chat with the bot (press Start there once). Source: [LRCLIB](https://lrclib.net).
 
 4. **Control from Telegram**: everything above can be managed from the group or from a private chat with the bot (see below).
 

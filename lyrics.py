@@ -1,17 +1,22 @@
 """Lyrics lookup via LRCLIB (https://lrclib.net), a free community lyrics database (no API key)."""
 from __future__ import annotations
 
+import asyncio
 import re
+import secrets
 import unicodedata
 
 import aiohttp
 from aiogram import Bot
-from aiogram.types import BufferedInputFile, Message, ReplyParameters
+from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 
 from core import db, log, tg_call
 
 API = "https://lrclib.net/api"
 UA = {"User-Agent": "TelSpot/1.0 (https://github.com/amirebi9156/TelSpot)"}
+GT_URL = "https://translate.googleapis.com/translate_a/single"
+db.execute("CREATE TABLE IF NOT EXISTS lyrics_fa (key TEXT PRIMARY KEY, text TEXT)")
+PENDING: dict[str, tuple[str, str, int]] = {}  # token -> (artist, title, duration) for the translate toggle button
 MSG_LIMIT = 4000  # Telegram allows 4096 characters per message
 MAX_MESSAGES = 3  # longer lyrics are sent as a .txt file instead
 
@@ -117,8 +122,93 @@ async def search_candidates(query: str, limit: int = 6) -> list[dict]:
     return out
 
 
+def fa_pref(uid: int | None) -> bool:
+    if uid is None:
+        return False
+    row = db.execute("SELECT value FROM meta WHERE key=?", (f"lyr_fa:{uid}",)).fetchone()
+    return bool(row and row[0] == "1")
+
+
+def set_fa_pref(uid: int, on: bool) -> None:
+    db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (f"lyr_fa:{uid}", "1" if on else "0"))
+    db.commit()
+
+
+_ARABIC = re.compile(r"[\u0600-\u06FF]")
+_LETTER = re.compile(r"[^\W\d_]")
+_SECTION = re.compile(r"^\s*[\[(].*[\])]\s*$")
+
+
+def is_persian(text: str) -> bool:
+    letters = _LETTER.findall(text)
+    return bool(letters) and len(_ARABIC.findall(text)) / len(letters) > 0.5
+
+
+def translatable(line: str) -> bool:
+    return bool(_LETTER.search(line)) and not _SECTION.match(line) and not _ARABIC.search(line)
+
+
+async def _gt(session: aiohttp.ClientSession, text: str) -> str:
+    async with session.post(GT_URL, params={"client": "gtx", "sl": "auto", "tl": "fa", "dt": "t"}, data={"q": text},
+                            headers=UA, timeout=aiohttp.ClientTimeout(total=20)) as r:
+        r.raise_for_status()
+        d = await r.json(content_type=None)
+    return "".join(seg[0] for seg in d[0] if seg and seg[0])
+
+
+async def translate_lines(session: aiohttp.ClientSession, lines: list[str]) -> list[str]:
+    """Persian translation of each line (same count, same order). Batches lines to keep requests few."""
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        batch, size = [], 0
+        while i < len(lines) and (not batch or size + len(lines[i]) < 1500):
+            batch.append(lines[i]); size += len(lines[i]) + 1; i += 1
+        try:
+            res = (await _gt(session, "\n".join(batch))).split("\n")
+        except Exception as e:
+            log.warning("batch translate failed: %s", e)
+            res = []
+        if len(res) != len(batch):  # lines got merged/split: do this batch line by line
+            sem = asyncio.Semaphore(4)
+
+            async def one(line: str) -> str:
+                async with sem:
+                    return (await _gt(session, line)).replace("\n", " ")
+            res = await asyncio.gather(*(one(x) for x in batch))
+        out += [x.strip() for x in res]
+    return out
+
+
+async def with_translation(session: aiohttp.ClientSession, text: str) -> str:
+    """Each English line followed by its Persian translation, a blank line between pairs."""
+    src = text.splitlines()
+    todo = [i for i, ln in enumerate(src) if translatable(ln)]
+    fa = await translate_lines(session, [src[i].strip() for i in todo])
+    tr = dict(zip(todo, fa))
+    out: list[str] = []
+    for i, ln in enumerate(src):
+        if not ln.strip():
+            out.append("")  # stanza break (together with the pair spacing it reads as a bigger gap)
+            continue
+        out.append(ln)
+        if i in tr and tr[i]:
+            out.append("\u200f" + tr[i])  # RLM: Persian line aligns to the right
+        out.append("")
+    return re.sub(r"\n{4,}", "\n\n\n", "\n".join(out)).strip()
+
+
+def toggle_markup(artist: str, title: str, duration: int, to_fa: bool) -> InlineKeyboardMarkup:
+    if len(PENDING) > 300:
+        PENDING.clear()
+    tok = secrets.token_hex(3)
+    PENDING[tok] = (artist, title, duration)
+    label = "🌐  + Persian translation" if to_fa else "🔤  English only"
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"lfa:{tok}:{int(to_fa)}")]])
+
+
 async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, duration: int = 0,
-                  dest: int | None = None) -> None:
+                  dest: int | None = None, fa: bool | None = None) -> None:
     """Find lyrics and send them. With `dest` (a user id) they go to that private chat and the group
     stays clean; otherwise they are posted as a reply to `anchor` in its topic."""
     if dest is not None or anchor is None:
@@ -128,10 +218,14 @@ async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, dur
         thread = anchor.message_thread_id if anchor.is_topic_message else None
         reply = ReplyParameters(message_id=anchor.message_id, allow_sending_without_reply=True)
 
-    async def say(text: str, as_reply: bool = True) -> None:
+    if fa is None:
+        fa = fa_pref(dest)
+
+    async def say(text: str, as_reply: bool = True, markup=None) -> None:
         await tg_call(
             lambda: bot.send_message(
-                chat_id, text, message_thread_id=thread, reply_parameters=reply if as_reply else None
+                chat_id, text, message_thread_id=thread, reply_parameters=reply if as_reply else None,
+                reply_markup=markup,
             )
         )
 
@@ -154,14 +248,35 @@ async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, dur
         db.execute("INSERT OR REPLACE INTO lyrics_cache VALUES (?, ?)", (key, text))
         db.commit()
 
-    parts = chunk(f"{head}\n\n{text}")
+    body, note, shown_fa = text, "", False
+    if fa:
+        if is_persian(text):
+            note = "\n(already Persian)"
+        else:
+            key_fa = key
+            cached = db.execute("SELECT text FROM lyrics_fa WHERE key=?", (key_fa,)).fetchone()
+            try:
+                if cached:
+                    body = cached[0]
+                else:
+                    async with aiohttp.ClientSession() as session:
+                        body = await with_translation(session, text)
+                    db.execute("INSERT OR REPLACE INTO lyrics_fa VALUES (?, ?)", (key_fa, body))
+                    db.commit()
+                shown_fa = True
+            except Exception as e:
+                log.warning("lyrics translation failed: %s", e)
+                body, note = text, "\n⚠️ Translation is unavailable right now, here are the original lyrics."
+    head_full = head + (" · 🌐 EN + فارسی" if shown_fa else "") + note
+    markup = None if is_persian(text) else toggle_markup(artist, title, duration, not shown_fa)
+    parts = chunk(f"{head_full}\n\n{body}")
     if len(parts) > MAX_MESSAGES:
-        doc = BufferedInputFile(f"{head}\n\n{text}".encode("utf-8"), f"{shown_artist} - {shown_title}.txt")
+        doc = BufferedInputFile(f"{head_full}\n\n{body}".encode("utf-8"), f"{shown_artist} - {shown_title}.txt")
         await tg_call(
             lambda: bot.send_document(
-                chat_id, doc, message_thread_id=thread, reply_parameters=reply, caption=head
+                chat_id, doc, message_thread_id=thread, reply_parameters=reply, caption=head, reply_markup=markup
             )
         )
         return
     for i, part in enumerate(parts):
-        await say(part, as_reply=(i == 0))
+        await say(part, as_reply=(i == 0), markup=markup if i == len(parts) - 1 else None)
