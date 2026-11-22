@@ -8,6 +8,7 @@ import unicodedata
 
 import aiohttp
 from aiogram import Bot
+from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup, Message, ReplyParameters
 
 from core import db, log, tg_call
@@ -16,7 +17,8 @@ API = "https://lrclib.net/api"
 UA = {"User-Agent": "TelSpot/1.0 (https://github.com/amirebi9156/TelSpot)"}
 GT_URL = "https://translate.googleapis.com/translate_a/single"
 db.execute("CREATE TABLE IF NOT EXISTS lyrics_fa (key TEXT PRIMARY KEY, text TEXT)")
-PENDING: dict[str, tuple[str, str, int]] = {}  # token -> (artist, title, duration) for the translate toggle button
+# token -> {artist, title, duration, ids, doc}: lets the translate button edit the messages it sits under
+PENDING: dict[str, dict] = {}
 MSG_LIMIT = 4000  # Telegram allows 4096 characters per message
 MAX_MESSAGES = 3  # longer lyrics are sent as a .txt file instead
 
@@ -233,17 +235,18 @@ async def with_translation(session: aiohttp.ClientSession, text: str) -> str:
     return re.sub(r"\n{4,}", "\n\n\n", "\n".join(out)).strip()
 
 
-def toggle_markup(artist: str, title: str, duration: int, to_fa: bool) -> InlineKeyboardMarkup:
+def toggle_markup(artist: str, title: str, duration: int, to_fa: bool) -> tuple[InlineKeyboardMarkup, str]:
     if len(PENDING) > 300:
         PENDING.clear()
     tok = secrets.token_hex(3)
-    PENDING[tok] = (artist, title, duration)
+    PENDING[tok] = dict(artist=artist, title=title, duration=duration, ids=[], doc=False)
     label = "🌐  + Persian translation" if to_fa else "🔤  English only"
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"lfa:{tok}:{int(to_fa)}")]])
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text=label, callback_data=f"lfa:{tok}:{int(to_fa)}")]])
+    return kb, tok
 
 
 async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, duration: int = 0,
-                  dest: int | None = None, fa: bool | None = None) -> None:
+                  dest: int | None = None, fa: bool | None = None, replace: dict | None = None) -> None:
     """Find lyrics and send them. With `dest` (a user id) they go to that private chat and the group
     stays clean; otherwise they are posted as a reply to `anchor` in its topic."""
     if dest is not None or anchor is None:
@@ -256,8 +259,8 @@ async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, dur
     if fa is None:
         fa = fa_pref(dest)
 
-    async def say(text: str, as_reply: bool = True, markup=None) -> None:
-        await tg_call(
+    async def say(text: str, as_reply: bool = True, markup=None) -> Message:
+        return await tg_call(
             lambda: bot.send_message(
                 chat_id, text, message_thread_id=thread, reply_parameters=reply if as_reply else None,
                 reply_markup=markup,
@@ -303,15 +306,50 @@ async def deliver(bot: Bot, anchor: Message | None, artist: str, title: str, dur
                 log.warning("lyrics translation failed: %s", e)
                 body, note = text, "\n⚠️ Translation is unavailable right now, here are the original lyrics."
     head_full = head + (" · 🌐 EN + فارسی" if shown_fa else "") + note
-    markup = None if is_persian(text) else toggle_markup(artist, title, duration, not shown_fa)
+    markup, tok = (None, None) if is_persian(text) else toggle_markup(artist, title, duration, not shown_fa)
+    old_ids: list[int] = list(replace["ids"]) if replace else []
+    old_doc = bool(replace and replace["doc"])
+
+    async def drop(ids: list[int]) -> None:
+        for mid in ids:
+            try:
+                await tg_call(lambda: bot.delete_message(chat_id, mid))
+            except Exception as e:
+                log.debug("could not delete old lyrics message: %s", e)
+
+    new_ids: list[int] = []
+    is_doc = False
     parts = chunk(f"{head_full}\n\n{body}")
     if len(parts) > MAX_MESSAGES:
+        is_doc = True
+        await drop(old_ids)  # a file cannot replace text messages
         doc = BufferedInputFile(f"{head_full}\n\n{body}".encode("utf-8"), f"{shown_artist} - {shown_title}.txt")
-        await tg_call(
+        m = await tg_call(
             lambda: bot.send_document(
                 chat_id, doc, message_thread_id=thread, reply_parameters=reply, caption=head, reply_markup=markup
             )
         )
-        return
-    for i, part in enumerate(parts):
-        await say(part, as_reply=(i == 0), markup=markup if i == len(parts) - 1 else None)
+        new_ids = [m.message_id] if m is not None else []
+    else:
+        if old_doc:
+            await drop(old_ids)
+            old_ids = []
+        for i, part in enumerate(parts):
+            mk = markup if i == len(parts) - 1 else None
+            if i < len(old_ids):  # edit the message that is already there instead of sending a new one
+                try:
+                    await tg_call(lambda: bot.edit_message_text(part, chat_id=chat_id, message_id=old_ids[i], reply_markup=mk))
+                    new_ids.append(old_ids[i])
+                    continue
+                except TelegramBadRequest as e:
+                    if "not modified" in str(e).lower():
+                        new_ids.append(old_ids[i])
+                        continue
+                    log.warning("lyrics edit failed (%s), sending a new message", e)
+                    await drop([old_ids[i]])
+            m = await say(part, as_reply=(i == 0), markup=mk)
+            if m is not None:
+                new_ids.append(m.message_id)
+        await drop(old_ids[len(parts):])  # the new text is shorter: remove leftover parts
+    if tok:
+        PENDING[tok]["ids"], PENDING[tok]["doc"] = new_ids, is_doc

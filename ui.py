@@ -914,7 +914,9 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         if not ent:
             return await cb.answer("Search again, this button expired.", show_alert=True)
         await cb.answer("🌐 Translating…" if p[2] == "1" else "📝")
-        return await lyrics.deliver(bot, None, ent[0], ent[1], ent[2], dest=uid, fa=p[2] == "1")
+        lyrics.PENDING.pop(p[1], None)
+        return await lyrics.deliver(bot, None, ent["artist"], ent["title"], ent["duration"], dest=uid,
+                                    fa=p[2] == "1", replace=ent if ent["ids"] else None)
     if cmd == "noop":
         return await cb.answer()
     if cmd == "m":
