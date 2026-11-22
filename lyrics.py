@@ -148,12 +148,47 @@ def translatable(line: str) -> bool:
     return bool(_LETTER.search(line)) and not _SECTION.match(line) and not _ARABIC.search(line)
 
 
-async def _gt(session: aiohttp.ClientSession, text: str) -> str:
-    async with session.post(GT_URL, params={"client": "gtx", "sl": "auto", "tl": "fa", "dt": "t"}, data={"q": text},
-                            headers=UA, timeout=aiohttp.ClientTimeout(total=20)) as r:
+async def _google(session: aiohttp.ClientSession, text: str, client: str) -> str:
+    async with session.get(GT_URL, params={"client": client, "sl": "auto", "tl": "fa", "dt": "t", "q": text},
+                           headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120 Safari/537.36"},
+                           timeout=aiohttp.ClientTimeout(total=20)) as r:
         r.raise_for_status()
         d = await r.json(content_type=None)
-    return "".join(seg[0] for seg in d[0] if seg and seg[0])
+    out = "".join(seg[0] for seg in d[0] if seg and seg[0])
+    if not out:
+        raise RuntimeError("empty translation")
+    return out
+
+
+async def _mymemory(session: aiohttp.ClientSession, text: str) -> str:
+    """Fallback: MyMemory (free, ~500 chars per request), line by line."""
+    res = []
+    for line in text.split("\n"):
+        if not line.strip():
+            res.append("")
+            continue
+        async with session.get("https://api.mymemory.translated.net/get", params={"q": line[:480], "langpair": "en|fa"},
+                               timeout=aiohttp.ClientTimeout(total=20)) as r:
+            r.raise_for_status()
+            d = await r.json(content_type=None)
+        t = (d.get("responseData") or {}).get("translatedText") or ""
+        if not t or "MYMEMORY WARNING" in t.upper():
+            raise RuntimeError("mymemory refused")
+        res.append(t)
+    return "\n".join(res)
+
+
+async def _gt(session: aiohttp.ClientSession, text: str) -> str:
+    """Try Google Translate (two client ids), then MyMemory. Raises the last error if all fail."""
+    err: Exception | None = None
+    for fn in (lambda: _google(session, text, "gtx"), lambda: _google(session, text, "dict-chrome-ex"),
+               lambda: _mymemory(session, text)):
+        try:
+            return await fn()
+        except Exception as e:
+            err = e
+            log.warning("translate provider failed: %s: %s", type(e).__name__, str(e)[:200])
+    raise err  # type: ignore[misc]
 
 
 async def translate_lines(session: aiohttp.ClientSession, lines: list[str]) -> list[str]:
@@ -162,7 +197,7 @@ async def translate_lines(session: aiohttp.ClientSession, lines: list[str]) -> l
     i = 0
     while i < len(lines):
         batch, size = [], 0
-        while i < len(lines) and (not batch or size + len(lines[i]) < 1500):
+        while i < len(lines) and (not batch or size + len(lines[i]) < 900):
             batch.append(lines[i]); size += len(lines[i]) + 1; i += 1
         try:
             res = (await _gt(session, "\n".join(batch))).split("\n")
