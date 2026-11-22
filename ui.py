@@ -376,10 +376,16 @@ async def recognize_clip(bot: Bot, m: Message) -> None:
         hit, err = None, "Recognition failed right now. Try again in a minute."
     else:
         err = "I could not recognise that. Try a clearer, longer clip (10-20 s) with less noise, or type a lyric line."
-    try:
-        await bot.delete_message(m.chat.id, wait.message_id)
-    except Exception:
-        pass
+    await show_hit(bot, m, wait, hit, err)
+
+
+async def show_hit(bot: Bot, m: Message, wait: Message | None, hit: dict | None, err: str) -> None:
+    """Replace the 'Listening…' note by the found song (+ lyrics button + search results), or by the error."""
+    if wait:
+        try:
+            await bot.delete_message(m.chat.id, wait.message_id)
+        except Exception:
+            pass
     if not hit:
         return await say(bot, m, "❓ " + err)
     token = secrets.token_hex(3)
@@ -389,6 +395,32 @@ async def recognize_clip(bot: Bot, m: Message) -> None:
     await say(bot, m, f"🎶 <b>{esc(hit['artist'])} — {esc(hit['title'])}</b>",
               KB([[B("📝  Lyrics", f"lg:{token}:0")]]))
     await do_search(bot, m, f"{hit['artist']} {hit['title']}".strip())
+
+
+async def recognize_link(bot: Bot, m: Message, url: str) -> None:
+    """An Instagram / TikTok link: take the post's audio and find the song."""
+    import recognize
+    why = recognize.missing()
+    if why:
+        log.warning("song recognition unavailable: %s", why)
+        return await say(bot, m, "Song recognition is not set up on this server yet."
+                         + (f"\n<code>missing: {esc(why)}</code>" if is_owner(m.from_user.id) else ""))
+    wait = await say(bot, m, "🔗 Reading the post and listening to its audio…")
+    hit, err = None, "I could not recognise the music in that post. If it only has speech or a very short/quiet sound, there is nothing to match."
+    try:
+        async with dl_lock():
+            hit, _info = await recognize.identify_link(url)
+    except recognize.LinkError as e:
+        if str(e) == "login":
+            err = ("Instagram did not let me read that post (it asks for a login). "
+                   + ("Owner: set INSTAGRAM_COOKIES (or YTDLP_COOKIES) to a cookies.txt from a logged-in browser." if is_owner(m.from_user.id)
+                      else "Try again later or send the audio/video itself."))
+        else:
+            err = "That post is private, deleted or not available."
+    except Exception as e:
+        log.warning("link recognition failed: %s", e)
+        err = "Could not read that link right now. Try again later, or download the video and send it to me."
+    await show_hit(bot, m, wait, hit, err)
 
 
 async def check_connections() -> list[str]:
@@ -441,6 +473,10 @@ def is_non_latin(s: str) -> bool:
 
 async def do_search(bot: Bot, m: Message, query: str) -> None:
     uid = m.from_user.id
+    import recognize
+    link = recognize.find_link(query)
+    if link:  # Instagram / TikTok post: find the song used in it
+        return await recognize_link(bot, m, link)
     ws = ws_of(m.chat, uid)
     manage = bool(ws) and await can_manage(bot, ws, uid)
     arts, trks = await asyncio.gather(music.search_artists(query, 4), music.search_tracks(query, 8))

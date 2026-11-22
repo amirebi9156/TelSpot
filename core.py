@@ -45,6 +45,7 @@ OWNER_ENV = int(_env("OWNER_ID", "0") or 0)  # your numeric Telegram id (or clai
 CHAT_ID = int(_env("CHAT_ID", "0") or 0)  # supergroup id, like -100123456789
 SYNC_INTERVAL = int(_env("SYNC_INTERVAL", "600"))  # playlist check interval, seconds
 YTDLP_COOKIES = _env("YTDLP_COOKIES")  # optional cookies.txt path
+INSTAGRAM_COOKIES = _env("INSTAGRAM_COOKIES") or YTDLP_COOKIES  # Instagram usually needs a logged-in session
 SEND_DELAY = float(_env("SEND_DELAY", "3.5"))  # seconds between playlist sends
 PLAYLISTS_FILE = _env("PLAYLISTS_FILE", "playlists.txt")
 ARTISTS_FILE = _env("ARTISTS_FILE", "artists.txt")

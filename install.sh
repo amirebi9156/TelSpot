@@ -107,6 +107,7 @@ configure() {
       "SYNC_INTERVAL|Playlist check interval in seconds"
       "RELEASE_INTERVAL|New-release check interval in seconds (default 180)"
       "YTDLP_COOKIES|Path to cookies.txt for yt-dlp (empty = none)"
+      "INSTAGRAM_COOKIES|cookies.txt for Instagram links (empty = YTDLP_COOKIES)"
     )
     for p in "${adv[@]}"; do
       key="${p%%|*}"; label="${p#*|}"

@@ -7,7 +7,7 @@ import os
 import shutil
 import tempfile
 
-from core import log
+from core import INSTAGRAM_COOKIES, log, ytdlp_opts
 
 CLIP_SECONDS = 25
 MAX_BYTES = 20 * 1024 * 1024  # Telegram bots can download up to 20 MB
@@ -84,5 +84,56 @@ async def identify(bot, file_id: str, size: int = 0, suffix: str = ".ogg", durat
         if hit is None and start:
             hit = await identify_file(path, 0)  # second chance from the very beginning
         return hit
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+SOCIAL = __import__("re").compile(
+    r"https?://(?:[\w-]+\.)?(?:instagram\.com/(?:reels?|p|tv)/[\w-]+|instagr\.am/(?:reels?|p)/[\w-]+|"
+    r"tiktok\.com/\S+|vm\.tiktok\.com/\S+|vt\.tiktok\.com/\S+)", __import__("re").I)
+
+
+def find_link(text: str) -> str | None:
+    m = SOCIAL.search(text or "")
+    return m.group(0) if m else None
+
+
+class LinkError(Exception):
+    """A readable reason why the link could not be used."""
+
+
+def _download_audio(url: str, outdir: str) -> tuple[str, dict]:
+    import yt_dlp
+    opts = ytdlp_opts(noplaylist=True, format="bestaudio/best", outtmpl=os.path.join(outdir, "%(id)s.%(ext)s"),
+                      max_filesize=60 * 1024 * 1024, socket_timeout=25, retries=2)
+    if "instagram" in url or "instagr.am" in url:
+        if INSTAGRAM_COOKIES:
+            opts["cookiefile"] = INSTAGRAM_COOKIES
+        else:
+            opts.pop("cookiefile", None)
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        try:
+            info = ydl.extract_info(url, download=True)
+        except yt_dlp.utils.DownloadError as e:
+            s = str(e).lower()
+            if any(k in s for k in ("login", "log in", "rate-limit", "rate limit", "cookies", "empty media response", "401", "403")):
+                raise LinkError("login") from e
+            if any(k in s for k in ("private", "not available", "unavailable", "404", "no video", "there is no video")):
+                raise LinkError("unavailable") from e
+            raise
+        return ydl.prepare_filename(info), info
+
+
+async def identify_link(url: str) -> tuple[dict | None, dict]:
+    """Download the post's audio and recognise it. Returns (hit or None, post info)."""
+    tmp = tempfile.mkdtemp(prefix="telspot_link_")
+    try:
+        path, info = await asyncio.to_thread(_download_audio, url, tmp)
+        hit = await identify_file(path, 0)
+        if hit is None:  # some posts name their music in the metadata
+            t, a = info.get("track"), info.get("artist") or info.get("creator")
+            if t:
+                hit = {"title": t, "artist": a or "", "url": None, "cover": None}
+        return hit, info
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
