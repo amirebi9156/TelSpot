@@ -22,6 +22,7 @@ from aiogram.types import (
 )
 
 import access
+import collections_
 import favorites
 import lyrics
 import playlists
@@ -179,6 +180,7 @@ async def main() -> None:
     dp.include_router(access.router)  # first: unverified/blocked people never reach the rest
     dp.include_router(router)  # lyrics first, then the menu
     dp.include_router(workspaces.router)
+    dp.include_router(collections_.router)
     dp.include_router(ui.router)
     dp.include_router(favorites.router)
     await setup_identity(bot)
@@ -194,6 +196,7 @@ async def main() -> None:
             BotCommand(command="favorites", description="Songs you hearted"),
             BotCommand(command="status", description="Bot health and failed songs"),
             BotCommand(command="lyrics", description="Find lyrics (sent to you privately)"),
+            BotCommand(command="collections", description="My collections (emoji topics)"),
         ]
         priv = cmds + [BotCommand(command="groups", description="My connected groups")]
         await bot.set_my_commands(cmds, scope=BotCommandScopeAllGroupChats())

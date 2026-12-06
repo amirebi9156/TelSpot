@@ -15,7 +15,7 @@ import access
 import health
 import playlists
 from core import (
-    CHAT_ID, FAV_EMOJIS, FAV_TOPIC_NAME, db, dl_lock, is_owner, log, record_audio, scope_where, send_audio_topic, sk,
+    CHAT_ID, FAV_EMOJIS, FAV_TOPIC_NAME, can_manage, db, dl_lock, is_owner, log, record_audio, scope_where, send_audio_topic, sk,
     tg_call, topic_id_for, topic_known, ws_ids,
 )
 
@@ -72,16 +72,23 @@ async def _meta(key: str) -> dict | None:
     return None
 
 
-async def _rebuild(bot: Bot, chat_id: int, key: str) -> int | None:
+async def _rebuild(bot: Bot, chat_id: int, key: str, topic: int | None = None) -> int | None:
     """The bot cannot copy the original (e.g. it was sent by a previous bot): send the song again."""
     m = await _meta(key)
     if not m:
         return None
+
+    async def _send(audio, **kw):
+        if topic is not None:  # a collection topic chosen by the user
+            msg = await tg_call(lambda: bot.send_audio(chat_id, audio, message_thread_id=topic, **kw))
+            record_audio(chat_id, msg.message_id, key, kw.get("performer") or "", kw.get("title") or "", kw.get("duration") or 0)
+            return msg
+        return await send_audio_topic(bot, chat_id, "fav_topic", FAV_TOPIC_NAME, 0xFF93B2, audio, song_key=key, **kw)
+
     cached = db.execute("SELECT file_id FROM files WHERE track_id=?", (key[3:] if key.startswith("sp:") else key,)).fetchone()
     if cached:
         try:
-            msg = await send_audio_topic(bot, chat_id, "fav_topic", FAV_TOPIC_NAME, 0xFF93B2, cached[0], song_key=key,
-                                         title=m["title"], performer=m["artist"], duration=m["duration"] or None)
+            msg = await _send(cached[0], title=m["title"], performer=m["artist"], duration=m["duration"] or None)
             return msg.message_id
         except TelegramBadRequest as e:
             log.warning("cached file for %s unusable: %s", key, e)
@@ -94,9 +101,8 @@ async def _rebuild(bot: Bot, chat_id: int, key: str) -> int | None:
             async with aiohttp.ClientSession() as session:
                 img = await playlists.fetch_track_cover(session, key[3:])
             thumb = BufferedInputFile(img, "cover.jpg") if img else None
-        msg = await send_audio_topic(bot, chat_id, "fav_topic", FAV_TOPIC_NAME, 0xFF93B2, FSInputFile(path), song_key=key,
-                                     title=m["title"], performer=m["artist"], duration=m["duration"] or None,
-                                     thumbnail=thumb)
+        msg = await _send(FSInputFile(path), title=m["title"], performer=m["artist"], duration=m["duration"] or None,
+                          thumbnail=thumb)
         db.execute("INSERT OR REPLACE INTO files VALUES (?, ?)", (key[3:] if key.startswith("sp:") else key, msg.audio.file_id))
         return msg.message_id
     finally:
@@ -179,3 +185,7 @@ async def on_reaction(ev: MessageReactionUpdated, bot: Bot) -> None:
         await add(bot, cid, ev.message_id, ev.user.id)
     elif before and not now:
         await remove(bot, cid, ev.message_id, ev.user.id)
+    # other emojis may be collection icons (🗂 Collections): only people who manage the group can use them
+    import collections_
+    if collections_.listing(cid) and await can_manage(bot, cid, ev.user.id):
+        await collections_.on_reaction(bot, ev)

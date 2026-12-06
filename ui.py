@@ -42,7 +42,9 @@ MAX_ADD_ALL = 30
 PROMPT_PLAYLIST = "➕ Send a public Spotify playlist link (reply to this message)"
 PROMPT_SEARCH = "🔎 Send a song name, an artist, or a line of lyrics you remember (reply to this message)"
 PROMPT_LYRICS = "📝 Send a song name, like: Artist - Title (reply to this message). You can also just send me the music file."
-PROMPTS = {PROMPT_PLAYLIST, PROMPT_SEARCH, PROMPT_LYRICS}
+PROMPT_COLL = "🗂 Send a name for the new collection (reply to this message)"
+PROMPTS = {PROMPT_PLAYLIST, PROMPT_SEARCH, PROMPT_LYRICS, PROMPT_COLL}
+COLL_PICK: dict[str, dict] = {}  # token -> {"name", "ws", "icons"} while the emoji is being chosen
 LYR: dict[str, list[dict]] = {}  # token -> lyrics candidates
 
 BG: set[asyncio.Task] = set()  # keeps background tasks alive until they finish
@@ -155,8 +157,11 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
     rows = [[B("🔎  Search songs & artists", "m:se", style="primary")]]
     if ws:
         rows += [[B("🎵  Playlists", "m:pl"), B("🎤  Artists", "m:ar")],
-                 [B("❤️  Favorites", "m:fv"), B("📝  Lyrics", "m:ly")],
-                 [B("📊  Status", "m:st")]]
+                 [B("❤️  Favorites", "m:fv"), B("📝  Lyrics", "m:ly")]]
+        if await can_manage(bot, ws, uid):
+            rows.append([B("🗂  Collections", "m:co"), B("📊  Status", "m:st")])
+        else:
+            rows.append([B("📊  Status", "m:st")])
         text = "🎧 <b>Tel Spot</b>\n<blockquote>Your music, in Telegram.</blockquote>"
         if private:
             text += f"\n📁 Group: <b>{esc(ws_title(ws))}</b>"
@@ -176,6 +181,26 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
     if private and is_owner(uid):
         rows.append([B("⚙️  Settings", "m:cf")])
     return text, KB(rows)
+
+
+def collections_screen(ws: int) -> tuple[str, InlineKeyboardMarkup]:
+    import collections_
+    items = collections_.listing(ws)
+    lines = ["🗂 <b>Collections</b>",
+             "<blockquote>Each collection is a topic with an emoji icon. React with that emoji on any song in the group "
+             "and I copy the song into the topic (remove the reaction to remove it).</blockquote>"]
+    rows = []
+    for c in items:
+        link = topic_link(ws, c["topic_id"])
+        lines.append(f"{c['emoji']} {'<a href=\"%s\">%s</a>' % (link, esc(c['name'])) if link else esc(c['name'])} · {c['n']} songs")
+        rows.append([B(f"🗑  {c['emoji']} {cut(c['name'], 24)}", f"co:rm:{c['emoji']}", style="danger")])
+    if not items:
+        lines.append("\nNo collections yet.")
+    lines.append("\n<i>Tip: you can also create a topic by hand with an icon, I bind it automatically. "
+                 "For an old topic send</i> <code>/bind 🔥</code> <i>inside it. ❤️ is reserved for Favorites.</i>")
+    rows.append([B("➕  New collection", "co:new", style="success")])
+    rows.append([B("‹ Menu", "m:main")])
+    return "\n".join(lines), KB(rows)
 
 
 def switch_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
@@ -820,6 +845,41 @@ async def cmd_artists(m: Message, bot: Bot) -> None:
     await say(bot, m, text, kb)
 
 
+@router.message(ALLOWED_MSG, Command("collections", "collection"))
+async def cmd_collections(m: Message, bot: Bot) -> None:
+    if not await can_use(bot, m.chat, m.from_user.id):
+        return await deny(m, bot)
+    ws, manage = await ctx(bot, m.chat, m.from_user.id)
+    if not ws:
+        return await no_group(bot, m)
+    if not manage:
+        return await no_rights(bot, m, ws)
+    text, kb = collections_screen(ws)
+    await say(bot, m, text, kb)
+
+
+@router.message(F.chat.type != "private", Command("bind"))
+async def cmd_bind(m: Message, command: CommandObject, bot: Bot) -> None:
+    """Inside an existing topic: /bind 🔥 makes it the collection of that emoji."""
+    import collections_
+    if m.chat.id not in ws_ids() or not await can_manage(bot, m.chat.id, m.from_user.id):
+        return
+    if not m.message_thread_id:
+        return await say(bot, m, "Send /bind 🔥 inside the topic you want to turn into a collection.")
+    emoji = collections_.norm((command.args or "").strip().split(" ")[0])
+    ok = dict(await collections_.icons(bot, m.chat.id))
+    if not emoji or emoji not in ok:
+        return await say(bot, m, "Send /bind followed by one emoji that works as a reaction here, like: /bind 🔥\n"
+                                 "Available: " + " ".join(ok) if ok else "No usable emoji found for this group.")
+    cur = collections_.bound(m.chat.id, emoji)
+    if cur and cur["topic_id"] != m.message_thread_id:
+        return await say(bot, m, f"{emoji} already belongs to “{cur['name']}”.")
+    name = (m.reply_to_message.forum_topic_created.name if m.reply_to_message and m.reply_to_message.forum_topic_created
+            else f"{emoji} collection")
+    collections_.save(m.chat.id, emoji, m.message_thread_id, name, ok[emoji])
+    await say(bot, m, f"🗂 Done: react with {emoji} on any song and I copy it into this topic.")
+
+
 @router.message(F.chat.type == "private", Command("settings"))
 async def cmd_settings(m: Message, bot: Bot) -> None:
     if not is_owner(m.from_user.id):
@@ -854,6 +914,38 @@ async def cmd_addplaylist(m: Message, command: CommandObject, bot: Bot) -> None:
                                                reply_markup=ForceReply(selective=True)))
 
 
+async def start_coll_pick(bot: Bot, m: Message) -> None:
+    import collections_
+    ws, manage = await ctx(bot, m.chat, m.from_user.id)
+    if not manage:
+        return await no_rights(bot, m, ws)
+    name = (m.text or "").strip()[:60]
+    if not name:
+        return await say(bot, m, "Send a name for the collection.")
+    used = {c["emoji"] for c in collections_.listing(ws)}
+    try:
+        choices = [(e, i) for e, i in await collections_.icons(bot, ws) if e not in used]
+    except Exception as e:
+        log.warning("icons: %s", e)
+        return await say(bot, m, "Could not read the icon list right now. Try again later.")
+    if not choices:
+        return await say(bot, m, "No free emoji left (or none works as an icon and a reaction in this group).")
+    token = secrets.token_hex(3)
+    if len(COLL_PICK) > 50:
+        COLL_PICK.clear()
+    COLL_PICK[token] = {"name": name, "ws": ws, "icons": choices}
+    rows, row = [], []
+    for i, (e, _) in enumerate(choices):
+        row.append(B(e, f"cp:{token}:{i}"))
+        if len(row) == 6:
+            rows.append(row); row = []
+    if row:
+        rows.append(row)
+    rows.append([B("✖  Cancel", "m:co")])
+    await say(bot, m, f"🗂 <b>{esc(name)}</b>\nPick its emoji. It becomes the topic icon, and reacting with it on a song "
+                      "copies the song there.", KB(rows))
+
+
 async def is_prompt_reply(m: Message, bot: Bot) -> bool:
     r = m.reply_to_message
     return bool(r and r.text in PROMPTS and r.from_user and r.from_user.id == await my_id(bot))
@@ -865,6 +957,8 @@ async def on_prompt_reply(m: Message, bot: Bot) -> None:
         return await deny(m, bot)
     if m.reply_to_message.text == PROMPT_LYRICS:
         return await do_lyrics_search(bot, m, m.text)
+    if m.reply_to_message.text == PROMPT_COLL:
+        return await start_coll_pick(bot, m)
     if m.reply_to_message.text == PROMPT_PLAYLIST:
         ws, manage = await ctx(bot, m.chat, m.from_user.id)
         if not manage:
@@ -890,7 +984,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -902,9 +996,9 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
     if not await can_use(bot, msg.chat, uid):
         return await cb.answer("Join the creator's group first.", show_alert=True)
     p = (cb.data or "").split(":")
-    cmd = p[0] if len(p) == 1 or p[0] not in ("pl", "ar", "st", "cfg") else f"{p[0]}:{p[1]}"
+    cmd = p[0] if len(p) == 1 or p[0] not in ("pl", "ar", "st", "cfg", "co") else f"{p[0]}:{p[1]}"
     ws, manage = await ctx(bot, msg.chat, uid)
-    ADMIN_ONLY = {"pl:add", "pl:rm", "ar:rm", "st:retry", "f", "fq", "fs", "fo", "ap", "g", "wg"}
+    ADMIN_ONLY = {"co:new", "co:rm", "cp", "m:co", "pl:add", "pl:rm", "ar:rm", "st:retry", "f", "fq", "fs", "fo", "ap", "g", "wg"}
     if cmd in ADMIN_ONLY and not manage:
         return await cb.answer("Only the group owner or admins can do that." if ws else "Connect your own group first.",
                                show_alert=True)
@@ -955,6 +1049,32 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
                                     fa=p[2] == "1", replace=ent if ent["ids"] else None)
     if cmd == "noop":
         return await cb.answer()
+    if cmd in ("co:new", "co:rm", "cp", "m:co"):
+        import collections_
+        await cb.answer()
+        if cmd == "co:new":
+            return await tg_call(lambda: bot.send_message(msg.chat.id, PROMPT_COLL, message_thread_id=_thread(msg),
+                                                          reply_markup=ForceReply()))
+        if cmd == "co:rm":
+            collections_.remove(ws, p[2])
+            text, kb = collections_screen(ws)
+            return await edit(cb, text, kb)
+        if cmd == "cp":
+            st = COLL_PICK.pop(p[1], None)
+            if not st or st["ws"] != ws:
+                return await cb.answer("Start again with ➕ New collection.", show_alert=True)
+            emoji, icon = st["icons"][int(p[2])]
+            if collections_.bound(ws, emoji):
+                return await cb.answer("That emoji is taken.", show_alert=True)
+            try:
+                c = await collections_.create(bot, ws, emoji, icon, st["name"])
+            except Exception as e:
+                log.warning("create collection: %s", e)
+                return await edit(cb, "❌ Could not create the topic. The bot needs the Manage topics right.", None)
+            text, kb = collections_screen(ws)
+            return await edit(cb, f"✅ Created {emoji} <b>{esc(st['name'])}</b>. React with {emoji} on a song to add it.\n\n" + text, kb)
+        text, kb = collections_screen(ws)  # m:co
+        return await edit(cb, text, kb)
     if cmd == "m":
         await cb.answer()
         what = p[1]
@@ -964,8 +1084,13 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         if what == "sw":
             text, kb = switch_screen(uid)
             return await edit(cb, text, kb)
-        if what in ("fv", "pl", "ar", "st") and not ws:
+        if what in ("fv", "pl", "ar", "st", "co") and not ws:
             return await no_group(bot, msg)
+        if what == "co":
+            if not manage:
+                return await no_rights(bot, msg, ws)
+            text, kb = collections_screen(ws)
+            return await edit(cb, text, kb)
         if what == "fv":
             text, kb = favorites_screen(ws)
             return await edit(cb, text, kb)
