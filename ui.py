@@ -726,7 +726,7 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID) -> tuple[str, str]:
                 track = {"artist": tr["artist"], "title": tr["title"], "duration": tr["duration"]}
                 async with dl_lock():
                     if tr.get("yt"):
-                        path = await asyncio.to_thread(playlists.download_video, tr["yt"], tmp)
+                        path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp)
                     else:
                         path = await asyncio.to_thread(playlists.download_audio, track, tmp)
                 img = None
@@ -768,7 +768,7 @@ async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None)
         try:
             async with dl_lock():
                 if tr.get("yt"):
-                    path = await asyncio.to_thread(playlists.download_video, tr["yt"], tmp)
+                    path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp)
                 else:
                     path = await asyncio.to_thread(playlists.download_audio,
                                                    {"artist": tr["artist"], "title": tr["title"], "duration": tr["duration"]}, tmp)

@@ -3,6 +3,7 @@ turn them into the song's name, then the normal search shows the usual song card
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import html
 import re
 
@@ -77,6 +78,10 @@ async def resolve(kind: str, val: str) -> dict | None:
         import releases
         title = releases.clean_title(title, chan) or title
         out = {"query": f"{chan} - {title}".strip(" -")}
+        if kind == "soundcloud" and e.get("duration"):
+            out["web"] = {"yt": "sc" + hashlib.sha1(val.encode()).hexdigest()[:12], "url": val, "exact": True,
+                          "title": e.get("title") or title, "artist": chan or "?", "duration": int(e["duration"]),
+                          "cover": e.get("thumbnail")}
         if kind == "youtube" and e.get("duration"):
             out["web"] = {"yt": val, "exact": True, "title": e.get("title") or title, "artist": chan or "?", "duration": int(e["duration"]),
                           "cover": f"https://i.ytimg.com/vi/{val}/mqdefault.jpg"}

@@ -22,7 +22,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import BufferedInputFile, FSInputFile
 
 from core import (
-    AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, ws_ids, ws_owner, ws_title,
+    AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, ws_ids, ws_owner, ws_title,
     ws_unregister, db, dl_lock, fetch_image, log, tg_call, ytdlp_opts,
 )
 import health
@@ -196,11 +196,14 @@ def download_audio(track: dict, outdir: str) -> str:
 
 
 def download_video(video_id: str, outdir: str) -> str:
+    """YouTube video id, or a full link (SoundCloud and other pages yt-dlp can read)."""
+    link = video_id.startswith("http")
     opts = ytdlp_opts(
-        noplaylist=True, format=AUDIO_FMT_YT, outtmpl=os.path.join(outdir, "%(id)s.%(ext)s")
+        noplaylist=True, format=AUDIO_FMT_SC if link and "soundcloud" in video_id else AUDIO_FMT_YT,
+        outtmpl=os.path.join(outdir, "%(id)s.%(ext)s")
     )
     with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=True)
+        info = ydl.extract_info(video_id if link else f"https://www.youtube.com/watch?v={video_id}", download=True)
         return ydl.prepare_filename(info)
 
 
