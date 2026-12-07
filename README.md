@@ -19,6 +19,8 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **More results / by lyrics / history:** every search has ➕ More results and 🔤 Search by lyrics buttons; 🕘 Recent searches (`/history`) lists your last searches.
 
+- **Persian interface + personal settings:** `/mysettings` (👤 My settings) sets language (English / فارسی, default from your Telegram language), default lyrics translation and whether searches are remembered.
+
 ## Personal groups (multi-user)
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:

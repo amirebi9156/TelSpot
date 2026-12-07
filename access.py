@@ -41,6 +41,8 @@ def touch(u: User) -> None:
         (u.id, u.username or "", name, now, now),
     )
     db.commit()
+    import i18n
+    i18n.init_lang(u.id, u.language_code)
 
 
 def _row(uid: int):

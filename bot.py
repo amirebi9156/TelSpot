@@ -203,6 +203,7 @@ async def main() -> None:
             BotCommand(command="terms", description="Terms of the paid plan"),
         ]
         priv = cmds + [BotCommand(command="history", description="Recent searches"),
+                       BotCommand(command="mysettings", description="My settings (language, translation)"),
                        BotCommand(command="groups", description="My connected groups")]
         await bot.set_my_commands(cmds, scope=BotCommandScopeAllGroupChats())
         await bot.set_my_commands(priv, scope=BotCommandScopeAllPrivateChats())

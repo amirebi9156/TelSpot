@@ -26,6 +26,7 @@ from aiogram.types import (
 
 import favorites
 import health
+import i18n
 import links
 import finder
 import music
@@ -87,6 +88,8 @@ def _thread(m: Message) -> int | None:
 
 
 async def say(bot: Bot, m: Message, text: str, markup=None) -> Message:
+    if m.chat.type == "private":
+        text, markup = i18n.tx(m.chat.id, text, markup)
     return await tg_call(
         lambda: bot.send_message(
             m.chat.id, text, message_thread_id=_thread(m), reply_markup=markup,
@@ -96,6 +99,8 @@ async def say(bot: Bot, m: Message, text: str, markup=None) -> Message:
 
 
 async def edit(cb: CallbackQuery, text: str, markup=None) -> None:
+    if cb.message is not None and cb.message.chat.type == "private":
+        text, markup = i18n.tx(cb.from_user.id, text, markup)
     try:
         await cb.message.edit_text(text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
     except TelegramBadRequest as e:
@@ -189,8 +194,8 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
         pass
     if private and ws is not None and not is_owner(uid) and len(user_ws(uid)) < USER_MAX_GROUPS and is_pro(uid):
         rows.append([B("➕  Connect another group", url=await connect_url(bot))])
-    if private and is_owner(uid):
-        rows.append([B("⚙️  Settings", "m:cf")])
+    if private:
+        rows.append([B("👤  My settings", "m:ps")] + ([B("⚙️  Settings", "m:cf")] if is_owner(uid) else []))
     return text, KB(rows)
 
 
@@ -241,6 +246,21 @@ def settings_screen() -> tuple[str, InlineKeyboardMarkup]:
                      [B("🌍  Require secret question" if ao else "🔓  Open to everyone", "cfg:ao")],
                      [B("📁  Connected groups", "cfg:gl")],
                      [B("‹ Menu", "m:main")]])
+
+
+def prefs_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    import lyrics
+    fa_on, hist = lyrics.fa_pref(uid), i18n.hist_on(uid)
+    cur = i18n.lang(uid)
+    text = ("👤 <b>My settings</b>\n<blockquote>Your preferences. They only change what you see.</blockquote>\n"
+            f"🌐 Language: <b>{'فارسی' if cur == 'fa' else 'English'}</b>\n"
+            f"📝 Lyrics translation: <b>{'English + Persian' if fa_on else 'English only'}</b>\n"
+            f"🕘 Remember my searches: <b>{'on' if hist else 'off'}</b>")
+    return text, KB([
+        [B("🌐  English" if cur == "fa" else "🌐  فارسی", "ps:lang")],
+        [B("📝  English only" if fa_on else "📝  English + Persian", "ps:fa")],
+        [B("🕘  Stop remembering" if hist else "🕘  Remember my searches", "ps:hist")],
+        [B("‹ Menu", "m:main")]])
 
 
 def tgdate(ts) -> str:
@@ -635,7 +655,7 @@ async def do_search(bot: Bot, m: Message, query: str, uid: int | None = None) ->
                           "or send a voice message / music file / Instagram link.</blockquote>", KB([[B("‹ Menu", "m:main")]]))
         return
     remember(trks + by_lyrics)
-    if not lk:
+    if not lk and i18n.hist_on(uid):
         hist_add(uid, query)
     rows = [[B(f"🎤  {cut(a['name'], 32)} · {a['fans']:,}", f"a:{a['id']}", style="primary")] for a in arts]
     rows += [
@@ -955,6 +975,12 @@ async def cmd_search(m: Message, command: CommandObject, bot: Bot) -> None:
                                                reply_parameters=None))
 
 
+@router.message(F.chat.type == "private", Command("mysettings", "lang", "language"))
+async def cmd_prefs(m: Message, bot: Bot) -> None:
+    text, kb = prefs_screen(m.from_user.id)
+    await say(bot, m, text, kb)
+
+
 @router.message(F.chat.type == "private", Command("history", "recent"))
 async def cmd_history(m: Message, bot: Bot) -> None:
     if not await can_use(bot, m.chat, m.from_user.id):
@@ -1146,7 +1172,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|ps|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -1273,6 +1299,9 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             return await edit(cb, text, kb)
         if what == "sw":
             text, kb = switch_screen(uid)
+            return await edit(cb, text, kb)
+        if what == "ps":
+            text, kb = prefs_screen(uid)
             return await edit(cb, text, kb)
         if what == "hi":
             text, kb = history_screen(uid)
@@ -1438,6 +1467,17 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             return await cb.answer("Gone.", show_alert=True)
         await cb.answer("🔎")
         return await do_search(bot, msg, q, uid)
+    if cmd == "ps":
+        import lyrics
+        if p[1] == "lang":
+            i18n.set_lang(uid, "en" if i18n.lang(uid) == "fa" else "fa")
+        elif p[1] == "fa":
+            lyrics.set_fa_pref(uid, not lyrics.fa_pref(uid))
+        elif p[1] == "hist":
+            i18n.set_hist(uid, not i18n.hist_on(uid))
+        await cb.answer("✔")
+        text, kb = prefs_screen(uid)
+        return await edit(cb, text, kb)
     if cmd == "hx":
         hist_clear(uid)
         await cb.answer("Cleared")
