@@ -78,7 +78,7 @@ async def resolve(kind: str, val: str) -> dict | None:
         title = releases.clean_title(title, chan) or title
         out = {"query": f"{chan} - {title}".strip(" -")}
         if kind == "youtube" and e.get("duration"):
-            out["web"] = {"yt": val, "title": title, "artist": chan or "?", "duration": int(e["duration"]),
+            out["web"] = {"yt": val, "exact": True, "title": e.get("title") or title, "artist": chan or "?", "duration": int(e["duration"]),
                           "cover": f"https://i.ytimg.com/vi/{val}/mqdefault.jpg"}
         return out
     except Exception as ex:

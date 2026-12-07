@@ -621,8 +621,8 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
                                     for t in trks + by_lyrics)]
     close = [w for w in web if finder.coverage(cq or query, f"{w['artist']} {w['title']}") >= 0.4]
     web = (close or web[:3])[:5]
-    if pre_web and not any(w["yt"] == pre_web[0]["yt"] for w in web) and not (confident and trks):
-        web = pre_web + web  # the exact video the person pasted, when Deezer has no sure match
+    if pre_web:  # the exact video the person pasted: always offered first (beats, remixes, anything Deezer lacks)
+        web = pre_web + [w for w in web if w["yt"] != pre_web[0]["yt"]]
     if lyric_like and not trks and not by_lyrics and not web:
         try:
             web = await asyncio.to_thread(web_song_search, query + " lyrics")
@@ -648,7 +648,7 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
         if len(WEB) > 500:
             for k in list(WEB)[:250]:
                 WEB.pop(k, None)
-        rows += [song_row(f"🌐  {cut(w['artist'] + ' — ' + w['title'], 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
+        rows += [song_row(f"{'🔗  This link: ' if w.get('exact') else '🌐  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 30 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
     if not arts and manage:
         token = secrets.token_hex(3)
         SEARCHQ[token] = query.strip()[:60]
