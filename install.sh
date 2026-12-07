@@ -90,6 +90,9 @@ configure() {
     "OWNER_ID|Your numeric Telegram id (owner; empty = claim later with /claim)"
     "ACCESS_ANSWER|Secret answer new users must give (empty = no question)"
     "MAIN_GROUP_LINK|Invite link of your group, shown to users as recommended (empty = auto)"
+    "REQUIRE_JOIN_DEFAULT|Must users join your group first? 1 = yes, 0 = no, only recommended (changeable later in /settings)"
+    "PRO_PRICE_STARS|Telegram Stars for a personal group (0 = free)"
+    "PRO_DAYS|Days one payment lasts (0 = forever)"
   )
   local p key label cur shown val
   for p in "${pairs[@]}"; do

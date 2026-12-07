@@ -32,7 +32,7 @@ import playlists
 import releases
 from core import (
     ALLOWED_CB, ALLOWED_MSG, CHAT_ID, MAIN_LINK, PICKS_TOPIC_NAME, USER_MAX_GROUPS, active_ws, can_manage, can_use, db,
-    dl_lock, fetch_image, is_owner, limits, log, require_join, scope_where, send_audio_topic, set_active_ws,
+    dl_lock, fetch_image, is_owner, limits, log, require_join, is_pro, paywall_on, access_open, pro_until, ws_all, ws_row, ws_owner, owner_id, scope_where, send_audio_topic, set_active_ws,
     set_setting, sk, song_quota, tg_call, user_ws, ws_ids, ws_title,
 )
 
@@ -132,6 +132,13 @@ async def connect_url(bot: Bot) -> str:
     return f"https://t.me/{me}?startgroup=connect&admin=manage_topics+delete_messages+pin_messages+invite_users"
 
 
+async def connect_button(bot: Bot, uid: int) -> InlineKeyboardButton:
+    """Paid feature: people who have not paid see the offer instead of the connect link."""
+    if is_pro(uid):
+        return B("➕  Connect my own group", url=await connect_url(bot), style="success")
+    return B("⭐  Get my own group", "pay:info", style="success")
+
+
 def nav(prefix: str, page: int, pages: int) -> list[InlineKeyboardButton]:
     row = []
     if page > 0:
@@ -168,7 +175,7 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
             text += f"\n📁 Group: <b>{esc(ws_title(ws))}</b>"
     else:
         rows.append([B("📝  Lyrics", "m:ly")])
-        rows.append([B("➕  Connect my own group", url=await connect_url(bot), style="success")])
+        rows.append([await connect_button(bot, uid)])
         text = ("🎧 <b>Tel Spot</b>\n<blockquote>Find songs and lyrics right here. Want your own playlists, "
                 "new-release alerts and favorites? Connect a group of yours (a supergroup with Topics).</blockquote>")
     if private and not is_owner(uid) and MAIN_LINK["url"]:
@@ -177,7 +184,7 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
         rows.append([B("🔁  My groups", "m:sw")])
     elif private and ws is None:
         pass
-    if private and ws is not None and not is_owner(uid) and len(user_ws(uid)) < USER_MAX_GROUPS:
+    if private and ws is not None and not is_owner(uid) and len(user_ws(uid)) < USER_MAX_GROUPS and is_pro(uid):
         rows.append([B("➕  Connect another group", url=await connect_url(bot))])
     if private and is_owner(uid):
         rows.append([B("⚙️  Settings", "m:cf")])
@@ -213,17 +220,89 @@ def switch_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
 
 def settings_screen() -> tuple[str, InlineKeyboardMarkup]:
     rj = require_join()
-    n_ws = len(ws_ids()) - 1
+    ao = access_open()
+    n_ws = len(ws_all()) - 1
     n_users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
     text = ("⚙️ <b>Settings</b>\n"
             f"<blockquote>Joining your main group is <b>{'mandatory' if rj else 'optional'}</b>.\n"
             "Mandatory: people who have not joined it cannot use the bot at all.\n"
             "Optional: anyone can use it; the group is only recommended.</blockquote>\n"
+            f"<blockquote>Bot access: <b>{'open to everyone' if ao else 'secret question required'}</b>.</blockquote>\n"
             f"👥 {n_users} users · 📁 {n_ws} connected group(s)")
+    if paywall_on():
+        from core import PRO_PRICE_STARS, PRO_DAYS
+        text += f"\n⭐ Personal group: {PRO_PRICE_STARS} Stars / {PRO_DAYS or '∞'} days (/payments, /grant, /revoke, /refund)"
     if rj and not MAIN_LINK["url"]:
         text += "\n⚠️ No invite link for the main group yet (set MAIN_GROUP_LINK or give the bot the invite right)."
-    return text, KB([[B("🔓  Make it optional" if rj else "🔒  Make it mandatory", "cfg:rj", style="primary")],
+    return text, KB([[B("🔓  Make joining optional" if rj else "🔒  Make joining mandatory", "cfg:rj", style="primary")],
+                     [B("🌍  Require secret question" if ao else "🔓  Open to everyone", "cfg:ao")],
+                     [B("📁  Connected groups", "cfg:gl")],
                      [B("‹ Menu", "m:main")]])
+
+
+def tgdate(ts) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(int(ts))) if ts else "-"
+
+
+def groups_admin_screen() -> tuple[str, InlineKeyboardMarkup]:
+    rows_db = db.execute("SELECT chat_id, owner_uid, title, created_at FROM ws ORDER BY created_at").fetchall()
+    lines = ["📁 <b>Connected groups</b>", f"<i>{len(rows_db)} group(s). Tap one for creator, address and actions.</i>"]
+    kb = []
+    for cid, ou, title, ts in rows_db:
+        paused = "" if is_pro(ou) else " ⏸"
+        kb.append([B(f"📁 {cut(title or str(cid), 30)}{paused}", f"cfg:g:{cid}")])
+    if not rows_db:
+        lines.append("\nNo personal groups yet.")
+    kb.append([B("‹ Settings", "m:cf")])
+    return "\n".join(lines), KB(kb)
+
+
+def who(uid: int) -> str:
+    r = db.execute("SELECT username, name FROM users WHERE uid=?", (uid,)).fetchone()
+    if not r:
+        return f"<code>{uid}</code>"
+    un = f" @{esc(r[0])}" if r[0] else ""
+    return f"<a href=\"tg://user?id={uid}\">{esc(r[1] or uid)}</a>{un} · <code>{uid}</code>"
+
+
+async def group_detail(bot: Bot, cid: int) -> tuple[str, InlineKeyboardMarkup]:
+    r = ws_row(cid)
+    if not r:
+        return "Group not found.", KB([[B("‹ Groups", "cfg:gl")]])
+    _, ou, title, ts = r
+    addr = "-"
+    try:
+        chat = await bot.get_chat(cid)
+        if getattr(chat, "username", None):
+            addr = f"https://t.me/{chat.username}"
+        else:
+            link = getattr(chat, "invite_link", None)
+            if not link:
+                try:
+                    link = await bot.export_chat_invite_link(cid)
+                except Exception:
+                    link = None
+            addr = link or "(private; no invite link, give me the invite right)"
+        try:
+            n = await bot.get_chat_member_count(cid)
+        except Exception:
+            n = "?"
+    except Exception:
+        n = "?"
+        addr = "(I cannot see this group anymore)"
+    import playlists as _pl
+    pls = len(_pl.playlist_overview(cid))
+    arts = len(releases.read_artists(cid))
+    pro = pro_until(ou)
+    from core import FOREVER
+    plan = "owner" if is_owner(ou) else ("forever" if pro >= FOREVER else f"until {tgdate(pro)}" if pro > time.time() else "expired ⏸ (paused)")
+    text = (f"📁 <b>{esc(title)}</b>\n"
+            f"Creator: {who(ou)}\n"
+            f"Address: {esc(addr)}\n"
+            f"ID: <code>{cid}</code> · Members: {n}\n"
+            f"Connected: {tgdate(ts)} · Plan: {plan}\n"
+            f"🎵 {pls} playlist(s) · 🎤 {arts} artist(s)")
+    return text, KB([[B("🗑  Disconnect & leave", f"cfg:gd:{cid}", style="danger")], [B("‹ Groups", "cfg:gl")]])
 
 
 def playlists_screen(admin: bool, ws: int = CHAT_ID) -> tuple[str, InlineKeyboardMarkup]:
@@ -792,7 +871,7 @@ async def show_menu(bot: Bot, m: Message, uid: int, note: str = "") -> None:
 
 async def no_group(bot: Bot, m: Message) -> None:
     await say(bot, m, "📁 You have no group connected yet. Add me to your own supergroup (with Topics) to use this.",
-              KB([[B("➕  Connect my own group", url=await connect_url(bot), style="success")]]))
+              KB([[await connect_button(bot, m.from_user.id)]]))
 
 
 async def no_rights(bot: Bot, m: Message, ws: int | None) -> None:
@@ -1028,7 +1107,35 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
     if cmd.startswith("cfg") or (cmd == "m" and len(p) > 1 and p[1] == "cf"):
         if not is_owner(uid):
             return await cb.answer("Only the owner can do that.", show_alert=True)
-        if cmd == "cfg:rj":
+        if cmd == "cfg:ao":
+            set_setting("access_open", "0" if access_open() else "1")
+            await cb.answer("Saved")
+        elif cmd == "cfg:gl":
+            await cb.answer()
+            text, kb = groups_admin_screen()
+            return await edit(cb, text, kb)
+        elif cmd == "cfg:g":
+            await cb.answer()
+            text, kb = await group_detail(bot, int(p[2]))
+            return await edit(cb, text, kb)
+        elif cmd == "cfg:gd":
+            cid = int(p[2])
+            owner = ws_owner(cid)
+            from core import ws_unregister
+            ws_unregister(cid)
+            try:
+                await bot.leave_chat(cid)
+            except Exception:
+                pass
+            if owner:
+                try:
+                    await bot.send_message(owner, "ℹ️ The bot owner disconnected your group. Data is kept.")
+                except Exception:
+                    pass
+            await cb.answer("Disconnected")
+            text, kb = groups_admin_screen()
+            return await edit(cb, text, kb)
+        elif cmd == "cfg:rj":
             set_setting("require_join", "0" if require_join() else "1")
             await cb.answer("Saved")
         else:

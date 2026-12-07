@@ -50,6 +50,13 @@ Search takes a song, an artist, or **a line of lyrics you remember** (3+ words; 
 
 **Persian / non-Latin names**: when Deezer has little or nothing, search also lists YouTube results directly (▶️) and offers to follow the typed name.
 
+## Free vs paid (Telegram Stars)
+
+- **Free for everyone:** search engine, lyrics (+ Persian translation), song recognition. The bot is open to all by default (`/settings` → *Require secret question* brings the old gate back).
+- **Paid:** a personal group (own playlists, artists, favorites, collections). The bot shows what the price includes and takes payment in **Telegram Stars** (`PRO_PRICE_STARS`, `PRO_DAYS`; `0` price = free). When time runs out the group pauses (data kept) and resumes after renewal.
+- **Your main group** is suggested to everyone; `REQUIRE_JOIN_DEFAULT` / `/settings` decide if joining is mandatory.
+- **Owner tools:** `/settings` → *Connected groups* (creator, address, members, plan, disconnect), `telspot`-side `python bot.py groups`, `/payments`, `/grant <id> [days]`, `/revoke <id>`, `/refund <charge id>`. Users get `/buy`, `/paysupport`, `/terms`.
+
 ## Access control and owner
 
 - **Secret question**: set `ACCESS_ANSWER` in the settings (several answers allowed, comma separated; case and spaces are ignored). Anybody using the bot for the first time, in private or in the group, must answer the question (`ACCESS_QUESTION`) in a private chat with the bot. 5 wrong answers lock the user for 15 minutes. Empty `ACCESS_ANSWER` = no question. The answer lives only in your server's `.env`, never in the repo.

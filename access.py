@@ -18,7 +18,7 @@ from aiogram.types import (
 )
 
 from core import (
-    ACCESS_ANSWERS, ACCESS_QUESTION, ANON_ADMIN_ID, db, is_owner, log, owner_id, ws_ids,
+    ACCESS_ANSWERS, ACCESS_QUESTION, ANON_ADMIN_ID, access_open, db, is_owner, log, owner_id, ws_ids,
 )
 
 router = Router()
@@ -29,7 +29,7 @@ _group_hint: dict[int, float] = {}  # uid -> last time we answered them in the g
 
 # ------------------------------------------------------------------ state
 def gate_on() -> bool:
-    return bool(ACCESS_ANSWERS)
+    return bool(ACCESS_ANSWERS) and not access_open()
 
 
 def touch(u: User) -> None:

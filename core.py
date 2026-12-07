@@ -40,6 +40,9 @@ USER_MAX_GROUPS = int(_env("USER_MAX_GROUPS", "2") or 2)        # groups one (no
 USER_MAX_PLAYLISTS = int(_env("USER_MAX_PLAYLISTS", "5") or 5)  # per personal group
 USER_MAX_ARTISTS = int(_env("USER_MAX_ARTISTS", "15") or 15)    # per personal group
 USER_SONGS_PER_HOUR = int(_env("USER_SONGS_PER_HOUR", "20") or 20)  # search downloads per person
+PRO_PRICE_STARS = int(_env("PRO_PRICE_STARS", "100") or 0)  # Telegram Stars for a personal group (0 = free)
+PRO_DAYS = int(_env("PRO_DAYS", "30") or 0)                 # how long one payment lasts (0 = forever)
+REQUIRE_JOIN_DEFAULT = _env("REQUIRE_JOIN_DEFAULT", "0") == "1"  # first-run value; the owner changes it in /settings
 MAIN_GROUP_LINK = _env("MAIN_GROUP_LINK")  # invite link of the recommended group (else the bot makes one)
 OWNER_ENV = int(_env("OWNER_ID", "0") or 0)  # your numeric Telegram id (or claim it with /claim)
 CHAT_ID = int(_env("CHAT_ID", "0") or 0)  # supergroup id, like -100123456789
@@ -103,6 +106,10 @@ db.executescript(
     CREATE TABLE IF NOT EXISTS users (
         uid INTEGER PRIMARY KEY, username TEXT, name TEXT, first_seen INTEGER, last_seen INTEGER,
         verified_at INTEGER, blocked INTEGER DEFAULT 0, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS plans (uid INTEGER PRIMARY KEY, until INTEGER);
+    CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, stars INTEGER, charge_id TEXT UNIQUE,
+        ts INTEGER, days INTEGER, refunded INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS favs (key TEXT PRIMARY KEY, src_msg INTEGER, fav_msg INTEGER, uid INTEGER);
     CREATE TABLE IF NOT EXISTS picks (
         key TEXT PRIMARY KEY, dz_id INTEGER, artist TEXT, title TEXT, added_at TEXT DEFAULT CURRENT_TIMESTAMP);
@@ -189,10 +196,52 @@ def ws_unregister(chat_id: int) -> None:
     db.commit()
 
 
-def ws_ids() -> list[int]:
-    """Main group first, then every connected group."""
+FOREVER = 4102444800  # year 2100
+
+
+def paywall_on() -> bool:
+    return PRO_PRICE_STARS > 0
+
+
+def pro_until(uid: int) -> int:
+    r = db.execute("SELECT until FROM plans WHERE uid=?", (uid,)).fetchone()
+    return int(r[0]) if r else 0
+
+
+def is_pro(uid: int) -> bool:
+    """May this person run a personal group? Owner always; others while their paid time lasts."""
+    return is_owner(uid) or not paywall_on() or pro_until(uid) > time.time()
+
+
+def grant_pro(uid: int, days: int) -> int:
+    """Add days (0 = forever) on top of what is left. Returns the new expiry."""
+    now = int(time.time())
+    until = FOREVER if days <= 0 else max(pro_until(uid), now) + days * 86400
+    db.execute("INSERT OR REPLACE INTO plans VALUES (?,?)", (uid, until))
+    db.commit()
+    return until
+
+
+def revoke_pro(uid: int) -> None:
+    db.execute("DELETE FROM plans WHERE uid=?", (uid,))
+    db.commit()
+
+
+def ws_all() -> list[int]:
+    """Every connected group, paused or not (main group first)."""
     ids = [CHAT_ID] if CHAT_ID else []
     return ids + [r[0] for r in db.execute("SELECT chat_id FROM ws ORDER BY created_at")]
+
+
+def ws_ids() -> list[int]:
+    """Main group first, then every connected group whose creator is still paid up (others are paused)."""
+    ids = [CHAT_ID] if CHAT_ID else []
+    rows = db.execute("SELECT chat_id, owner_uid FROM ws ORDER BY created_at").fetchall()
+    return ids + [c for c, o in rows if is_pro(o)]
+
+
+def ws_row(chat_id: int):
+    return db.execute("SELECT chat_id, owner_uid, title, created_at FROM ws WHERE chat_id=?", (chat_id,)).fetchone()
 
 
 def ws_owner(chat_id: int) -> int:
@@ -263,7 +312,7 @@ def set_setting(key: str, value: str) -> None:
 
 def require_join() -> bool:
     """Owner's switch: must people join the main group before they may use the bot?"""
-    return setting("require_join", "0") == "1"
+    return setting("require_join", "1" if REQUIRE_JOIN_DEFAULT else "0") == "1"
 
 
 MAIN_LINK = {"url": MAIN_GROUP_LINK}  # filled at start when empty
@@ -407,3 +456,8 @@ def download_url(url: str, outdir: str, fmt: str) -> tuple[str, dict]:
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(url, download=True)
         return ydl.prepare_filename(info), info
+
+
+def access_open() -> bool:
+    """Owner's switch: True = anyone may use the bot (the secret question is skipped)."""
+    return setting("access_open", "1") == "1"

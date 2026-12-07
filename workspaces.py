@@ -9,7 +9,7 @@ from aiogram.types import CallbackQuery, ChatMemberUpdated, InlineKeyboardButton
 import access
 from core import (
     CHAT_ID, USER_MAX_GROUPS, db, is_owner, log, require_join, joined_main, set_active_ws, user_ws, ws_ids,
-    ws_register, ws_unregister, ws_owner,
+    ws_register, ws_unregister, ws_owner, ws_all, is_pro,
 )
 
 router = Router()
@@ -61,11 +61,15 @@ async def _dm(bot: Bot, uid: int, text: str, kb=None) -> bool:
 
 async def evaluate(bot: Bot, chat_id: int, title: str, uid: int) -> str:
     """Register the group if it is ready, else tell the owner what is missing. Returns 'ok'|'pending'|'denied'."""
-    if chat_id in ws_ids():
+    if chat_id in ws_all():
         return "ok"
     if not is_owner(uid):
         if len(user_ws(uid)) >= USER_MAX_GROUPS:
             await _dm(bot, uid, f"❌ You already connected {USER_MAX_GROUPS} group(s), which is the limit.")
+            return "denied"
+        if not is_pro(uid):
+            import payments
+            await payments.offer(bot, uid, chat_id=chat_id)
             return "denied"
         if require_join() and not await joined_main(bot, uid):
             await _dm(bot, uid, "❌ Join the creator's group first, then add me again.")
@@ -91,7 +95,7 @@ async def on_my_chat_member(ev: ChatMemberUpdated, bot: Bot) -> None:
     if cid == CHAT_ID:
         return
     if new in OUT:
-        if cid in ws_ids():
+        if cid in ws_all():
             owner = ws_owner(cid)
             ws_unregister(cid)
             _pend_set(cid, None)
@@ -101,8 +105,8 @@ async def on_my_chat_member(ev: ChatMemberUpdated, bot: Bot) -> None:
         return
     if new not in IN:
         return
-    uid = _pend_get(cid) or (ws_owner(cid) if cid in ws_ids() else 0) or ev.from_user.id
-    if cid in ws_ids():
+    uid = _pend_get(cid) or (ws_owner(cid) if cid in ws_all() else 0) or ev.from_user.id
+    if cid in ws_all():
         return
     if access.gate_on() and not (is_owner(uid) or access.verified(uid)):
         await _dm(bot, uid, "🔐 Open me in private and answer the secret question first, then add me to your group again.")
@@ -121,7 +125,7 @@ async def on_recheck(cb: CallbackQuery, bot: Bot) -> None:
     owner = _pend_get(cid) or ws_owner(cid)
     if owner != uid and not is_owner(uid):
         return await cb.answer("Not your group.", show_alert=True)
-    if cid in ws_ids():
+    if cid in ws_all():
         return await cb.answer("Already connected ✅", show_alert=True)
     try:
         title = (await bot.get_chat(cid)).title or str(cid)

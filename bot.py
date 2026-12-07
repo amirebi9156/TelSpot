@@ -25,6 +25,7 @@ import access
 import collections_
 import favorites
 import lyrics
+import payments
 import playlists
 import releases
 import ui
@@ -179,6 +180,7 @@ async def main() -> None:
     dp.include_router(access.router)  # first: unverified/blocked people never reach the rest
     dp.include_router(router)  # lyrics first, then the menu
     dp.include_router(workspaces.router)
+    dp.include_router(payments.router)
     dp.include_router(collections_.router)
     dp.include_router(ui.router)
     dp.include_router(favorites.router)
@@ -196,6 +198,9 @@ async def main() -> None:
             BotCommand(command="status", description="Bot health and failed songs"),
             BotCommand(command="lyrics", description="Find lyrics (sent to you privately)"),
             BotCommand(command="collections", description="My collections (emoji topics)"),
+            BotCommand(command="buy", description="Personal group with Telegram Stars"),
+            BotCommand(command="paysupport", description="Payment help / refunds"),
+            BotCommand(command="terms", description="Terms of the paid plan"),
         ]
         priv = cmds + [BotCommand(command="groups", description="My connected groups")]
         await bot.set_my_commands(cmds, scope=BotCommandScopeAllGroupChats())
@@ -206,8 +211,9 @@ async def main() -> None:
         await asyncio.gather(
             playlists.sync_loop(bot),
             releases.release_loop(bot),
+            payments.expiry_loop(bot),
             # handle_signals=False: let SIGTERM from systemd stop the whole process
-            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member"], handle_signals=False),
+            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query"], handle_signals=False),
         )
     finally:
         await bot.session.close()
@@ -219,6 +225,11 @@ if __name__ == "__main__":
         sys.exit(asyncio.run(playlists.info(sys.argv[2])))
     elif cmd == "users":
         print(access.users_text())
+    elif cmd == "groups":
+        from core import db as _db, ws_row as _r
+        for cid, ou, title, ts in _db.execute("SELECT chat_id, owner_uid, title, created_at FROM ws ORDER BY created_at"):
+            u = _db.execute("SELECT username, name FROM users WHERE uid=?", (ou,)).fetchone()
+            print(f"{cid}\t{title}\tcreator={ou} {('@' + u[0]) if u and u[0] else (u[1] if u else '')}")
     elif cmd == "artists":
         releases.artists_cli()
     else:
