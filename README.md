@@ -15,6 +15,8 @@ Your music, in Telegram. One private supergroup with Topics, and a light bot (si
 
 No Spotify login, developer app or Premium is needed. Playlists are read from Spotify's public embed page, so each playlist just has to be **Public**.
 
+- **Links:** paste a Spotify / Deezer / YouTube / SoundCloud track (or Spotify artist) link and I open that song like a search result.
+
 ## Personal groups (multi-user)
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:

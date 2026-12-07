@@ -26,6 +26,7 @@ from aiogram.types import (
 
 import favorites
 import health
+import links
 import finder
 import music
 import playlists
@@ -582,6 +583,15 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
     link = recognize.find_link(query)
     if link:  # Instagram / TikTok post: find the song used in it
         return await recognize_link(bot, m, link)
+    pre_web: list[dict] = []
+    lk = links.find(query)
+    if lk:  # Spotify / Deezer / YouTube / SoundCloud link: use the song it points to
+        info = await links.resolve(*lk)
+        if not info:
+            return await say(bot, m, "😕 I could not read that link. Send the song name instead (Artist - Title).",
+                             KB([[B("‹ Menu", "m:main")]]))
+        query = info["query"]
+        pre_web = [info["web"]] if info.get("web") else []
     ws = ws_of(m.chat, uid)
     manage = bool(ws) and await can_manage(bot, ws, uid)
     res = await finder.smart_search(query, 8)
@@ -611,6 +621,8 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
                                     for t in trks + by_lyrics)]
     close = [w for w in web if finder.coverage(cq or query, f"{w['artist']} {w['title']}") >= 0.4]
     web = (close or web[:3])[:5]
+    if pre_web and not any(w["yt"] == pre_web[0]["yt"] for w in web) and not (confident and trks):
+        web = pre_web + web  # the exact video the person pasted, when Deezer has no sure match
     if lyric_like and not trks and not by_lyrics and not web:
         try:
             web = await asyncio.to_thread(web_song_search, query + " lyrics")
