@@ -26,7 +26,6 @@ import collections_
 import favorites
 import lyrics
 import playlists
-import recognize
 import releases
 import ui
 import workspaces

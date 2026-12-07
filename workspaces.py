@@ -3,15 +3,13 @@ their own playlists and artists. This module reacts to the bot being added/remov
 that the group is ready (Topics on + the bot is an admin who may manage topics)."""
 from __future__ import annotations
 
-import time
-
 from aiogram import Bot, F, Router
 from aiogram.types import CallbackQuery, ChatMemberUpdated, InlineKeyboardButton, InlineKeyboardMarkup
 
 import access
 from core import (
     CHAT_ID, USER_MAX_GROUPS, db, is_owner, log, require_join, joined_main, set_active_ws, user_ws, ws_ids,
-    ws_register, ws_unregister, ws_title, ws_owner,
+    ws_register, ws_unregister, ws_owner,
 )
 
 router = Router()

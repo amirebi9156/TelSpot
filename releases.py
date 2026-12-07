@@ -28,7 +28,7 @@ from aiogram.types import BufferedInputFile, FSInputFile
 
 import health
 from core import (
-    artists_file, ws_ids, ws_owner, ws_title, sk, AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, RELEASE_INTERVAL,
+    artists_file, ws_ids, ws_owner, sk, AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, RELEASE_INTERVAL,
     RELEASE_MAX_AGE_HOURS, RELEASE_MAX_ATTEMPTS, RELEASE_MAX_SECONDS, RELEASE_MIN_SECONDS,
     RELEASES_TOPIC_NAME, db, dl_lock, download_url, fetch_image, log, send_audio_topic,
     topic_id_for, ytdlp_opts,

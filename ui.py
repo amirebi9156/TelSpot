@@ -26,6 +26,7 @@ from aiogram.types import (
 
 import favorites
 import health
+import finder
 import music
 import playlists
 import releases
@@ -504,30 +505,48 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
         return await recognize_link(bot, m, link)
     ws = ws_of(m.chat, uid)
     manage = bool(ws) and await can_manage(bot, ws, uid)
-    arts, trks = await asyncio.gather(music.search_artists(query, 4), music.search_tracks(query, 8))
+    res = await finder.smart_search(query, 8)
+    arts, trks, confident = res["artists"], res["tracks"], res["confident"]
     web: list[dict] = []
-    # Deezer is weak for many Persian / non-Latin names: also look on YouTube directly
-    if is_non_latin(query) or not arts or not trks:
-        try:
-            web = await asyncio.to_thread(web_song_search, query)
-        except Exception as e:
-            log.warning("web search failed: %s", e)
-    if not arts and not trks and not web and not (len(query.split()) >= 3 and await music.search_by_lyrics(query)):
-        await say(bot, m, f"Nothing found for <b>{esc(query)}</b>.", KB([[B("‹ Menu", "m:main")]]))
-        return
     by_lyrics: list[dict] = []
-    if len(query.split()) >= 3:  # probably a remembered line of lyrics
-        by_lyrics = [t for t in await music.search_by_lyrics(query) if t["id"] not in {x["id"] for x in trks}]
-        if not by_lyrics and not trks:
-            try:
-                web = web or await asyncio.to_thread(web_song_search, query + " lyrics")
-            except Exception as e:
-                log.warning("web lyrics search failed: %s", e)
+    # unsure or Persian/non-Latin (Deezer is weak there): also look on YouTube directly; long queries may be lyrics
+    cq = finder.clean_query(query)
+    lyric_like = len(cq.split()) >= 3
+    jobs = []
+    if is_non_latin(query) or len(trks) < 3 or not confident:
+        jobs.append(asyncio.to_thread(web_song_search, query))
+    if lyric_like and not confident:
+        jobs.append(music.search_by_lyrics(cq or query))
+    got = await asyncio.gather(*jobs, return_exceptions=True)
+    for g in got:
+        if isinstance(g, Exception):
+            log.warning("search part failed: %s", g)
+        elif g and "yt" in g[0]:
+            web = g
+        elif g:
+            by_lyrics = g
+    have = {t["id"] for t in trks}
+    by_lyrics = [t for t in by_lyrics if t["id"] not in have][:4]
+    # YouTube hits: drop the ones Deezer already showed, keep the ones that really match the words
+    web = [w for w in web if not any(finder.similar(w["artist"], w["title"], t["artist"], t["title"]) >= 0.75
+                                    for t in trks + by_lyrics)]
+    close = [w for w in web if finder.coverage(cq or query, f"{w['artist']} {w['title']}") >= 0.4]
+    web = (close or web[:3])[:5]
+    if lyric_like and not trks and not by_lyrics and not web:
+        try:
+            web = await asyncio.to_thread(web_song_search, query + " lyrics")
+        except Exception as e:
+            log.warning("web lyrics search failed: %s", e)
+    if not arts and not trks and not web and not by_lyrics:
+        await say(bot, m, f"Nothing found for <b>{esc(query)}</b>.\n<blockquote>Try: Artist - Title, fewer words, "
+                          "or send a voice message / music file / Instagram link.</blockquote>", KB([[B("‹ Menu", "m:main")]]))
+        return
     remember(trks + by_lyrics)
     rows = [[B(f"🎤  {cut(a['name'], 32)} · {a['fans']:,}", f"a:{a['id']}", style="primary")] for a in arts]
     rows += [
-        song_row(f"▶️  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
-        for t in trks
+        song_row(f"{'🎯' if (i == 0 and confident) else '▶️'}  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}",
+                 f"t:{t['id']}", f"g:{t['id']}", manage)
+        for i, t in enumerate(trks)
     ]
     if by_lyrics:
         rows += [song_row(f"🔤  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
@@ -545,6 +564,10 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
         rows.append([B(f"⭐  Follow “{cut(query.strip(), 26)}” for new songs", f"fq:{token}", style="success")])
     rows.append([B("‹ Menu", "m:main")])
     notes = []
+    if confident:
+        notes.append("🎯 = best match")
+    elif trks and not by_lyrics:
+        notes.append("Not the one? Try: Artist - Title")
     if by_lyrics:
         notes.append("🔤 = matched by lyrics")
     if web:

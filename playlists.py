@@ -22,7 +22,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import BufferedInputFile, FSInputFile
 
 from core import (
-    AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, scope_where, sk, ws_ids, ws_owner, ws_title,
+    AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, ws_ids, ws_owner, ws_title,
     ws_unregister, db, dl_lock, fetch_image, log, tg_call, ytdlp_opts,
 )
 import health

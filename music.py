@@ -55,6 +55,7 @@ def _track(t: dict, album: dict | None = None) -> dict | None:
         "duration": int(t.get("duration") or 0),
         "album": alb.get("title") or "",
         "cover": alb.get("cover_medium") or alb.get("cover"),
+        "rank": int(t.get("rank") or 0),  # Deezer popularity
     }
 
 

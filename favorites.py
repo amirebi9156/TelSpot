@@ -7,7 +7,7 @@ import shutil
 import tempfile
 
 import aiohttp
-from aiogram import Bot, F, Router
+from aiogram import Bot, Router
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import BufferedInputFile, FSInputFile, MessageReactionUpdated, ReplyParameters
 

@@ -18,7 +18,7 @@ from aiogram.types import (
 )
 
 from core import (
-    ACCESS_ANSWERS, ACCESS_QUESTION, ANON_ADMIN_ID, CHAT_ID, db, is_owner, log, owner_id, ws_ids,
+    ACCESS_ANSWERS, ACCESS_QUESTION, ANON_ADMIN_ID, db, is_owner, log, owner_id, ws_ids,
 )
 
 router = Router()

@@ -13,7 +13,7 @@ from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import Message, MessageReactionUpdated
 
 import favorites
-from core import CHAT_ID, FAV_EMOJIS, db, log, tg_call, ws_ids
+from core import FAV_EMOJIS, db, log, tg_call, ws_ids
 
 router = Router()
 
