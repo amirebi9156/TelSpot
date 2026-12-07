@@ -635,12 +635,12 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
     remember(trks + by_lyrics)
     rows = [[B(f"🎤  {cut(a['name'], 32)} · {a['fans']:,}", f"a:{a['id']}", style="primary")] for a in arts]
     rows += [
-        song_row(f"{'🎯' if (i == 0 and confident) else '▶️'}  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}",
+        song_row(f"{'🎯' if (i == 0 and confident) else ''}💿  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}",
                  f"t:{t['id']}", f"g:{t['id']}", manage)
         for i, t in enumerate(trks)
     ]
     if by_lyrics:
-        rows += [song_row(f"🔤  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
+        rows += [song_row(f"🔤💿  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
                  for t in by_lyrics]
     if web:
         for w in web:
@@ -648,7 +648,7 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
         if len(WEB) > 500:
             for k in list(WEB)[:250]:
                 WEB.pop(k, None)
-        rows += [song_row(f"{'🔗  This link: ' if w.get('exact') else '🌐  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 30 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
+        rows += [song_row(f"{'📌  ' + w.get('platform', 'Link') + ' link: ' if w.get('exact') else '📺  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 28 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
     if not arts and manage:
         token = secrets.token_hex(3)
         SEARCHQ[token] = query.strip()[:60]
@@ -656,14 +656,19 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
     rows.append([B("‹ Menu", "m:main")])
     notes = []
     if confident:
-        notes.append("🎯 = best match")
+        notes.append("🎯 best match")
     elif trks and not by_lyrics:
         notes.append("Not the one? Try: Artist - Title")
+    legend = []
+    if trks or by_lyrics:
+        legend.append("💿 Deezer catalog (I fetch the audio for you)")
     if by_lyrics:
-        notes.append("🔤 = matched by lyrics")
-    if web:
-        notes.append("🌐 = found on YouTube directly")
-    notes.append("Tap a title to get the song here" + (" · 👥 adds it to the group" if manage else ""))
+        legend.append("🔤 matched by lyrics")
+    if any(not w.get("exact") for w in web):
+        legend.append("📺 found on YouTube")
+    if any(w.get("exact") for w in web):
+        legend.append("📌 your link: downloaded straight from that page (beats, remixes, anything the catalog lacks)")
+    notes += legend
     note = "\n<blockquote>" + "\n".join(notes) + "</blockquote>"
     await say(bot, m, f"🔎 <b>{esc(query)}</b>{note}", KB(rows))
 
@@ -691,7 +696,7 @@ def songs_page(title: str, tracks: list[dict], page: int, prefix: str, kind: str
     page = min(max(page, 0), pages - 1)
     chunk = tracks[page * PER_PAGE:(page + 1) * PER_PAGE]
     remember(chunk)
-    rows = [song_row(f"▶️  {cut(t['title'], 32)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage) for t in chunk]
+    rows = [song_row(f"💿  {cut(t['title'], 32)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage) for t in chunk]
     if pages > 1:
         rows.append(nav(prefix, page, pages))
     if manage:
