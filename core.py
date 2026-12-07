@@ -106,6 +106,8 @@ db.executescript(
     CREATE TABLE IF NOT EXISTS users (
         uid INTEGER PRIMARY KEY, username TEXT, name TEXT, first_seen INTEGER, last_seen INTEGER,
         verified_at INTEGER, blocked INTEGER DEFAULT 0, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS hist (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, q TEXT, ts INTEGER, UNIQUE(uid, q));
     CREATE TABLE IF NOT EXISTS plans (uid INTEGER PRIMARY KEY, until INTEGER);
     CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, stars INTEGER, charge_id TEXT UNIQUE,
@@ -461,3 +463,29 @@ def download_url(url: str, outdir: str, fmt: str) -> tuple[str, dict]:
 def access_open() -> bool:
     """Owner's switch: True = anyone may use the bot (the secret question is skipped)."""
     return setting("access_open", "1") == "1"
+
+
+def hist_add(uid: int, q: str) -> None:
+    """Remember a search (last 30 per person, newest first when listed)."""
+    q = (q or "").strip()[:80]
+    if not uid or not q:
+        return
+    db.execute("INSERT INTO hist (uid, q, ts) VALUES (?,?,?) ON CONFLICT(uid, q) DO UPDATE SET ts=excluded.ts",
+               (uid, q, int(time.time())))
+    db.execute("DELETE FROM hist WHERE uid=? AND id NOT IN (SELECT id FROM hist WHERE uid=? ORDER BY ts DESC, id DESC LIMIT 30)",
+               (uid, uid))
+    db.commit()
+
+
+def hist_list(uid: int, n: int = 8) -> list[tuple[int, str]]:
+    return db.execute("SELECT id, q FROM hist WHERE uid=? ORDER BY ts DESC, id DESC LIMIT ?", (uid, n)).fetchall()
+
+
+def hist_get(uid: int, hid: int) -> str | None:
+    r = db.execute("SELECT q FROM hist WHERE uid=? AND id=?", (uid, hid)).fetchone()
+    return r[0] if r else None
+
+
+def hist_clear(uid: int) -> None:
+    db.execute("DELETE FROM hist WHERE uid=?", (uid,))
+    db.commit()

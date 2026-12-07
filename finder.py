@@ -138,7 +138,7 @@ _cache: dict[str, tuple[float, dict]] = {}
 
 async def smart_search(q: str, limit: int = 8) -> dict:
     """{'tracks': [...best first], 'artists': [...], 'confident': bool, 'guess': (artist,title)|None}"""
-    key = f"{norm(q)}|{parse(q)}"
+    key = f"{norm(q)}|{parse(q)}|{limit}"
     hit = _cache.get(key)
     if hit and time.time() - hit[0] < 300:
         return hit[1]

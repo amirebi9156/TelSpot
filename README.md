@@ -17,6 +17,8 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **Links:** paste a Spotify / Deezer / YouTube / SoundCloud track (or Spotify artist) link and I open that song like a search result.
 
+- **More results / by lyrics / history:** every search has ➕ More results and 🔤 Search by lyrics buttons; 🕘 Recent searches (`/history`) lists your last searches.
+
 ## Personal groups (multi-user)
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:

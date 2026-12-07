@@ -33,7 +33,7 @@ import playlists
 import releases
 from core import (
     ALLOWED_CB, ALLOWED_MSG, CHAT_ID, MAIN_LINK, PICKS_TOPIC_NAME, USER_MAX_GROUPS, active_ws, can_manage, can_use, db,
-    dl_lock, fetch_image, is_owner, limits, log, require_join, is_pro, paywall_on, access_open, pro_until, ws_all, ws_row, ws_owner, owner_id, scope_where, send_audio_topic, set_active_ws,
+    dl_lock, fetch_image, is_owner, limits, log, require_join, is_pro, paywall_on, hist_add, hist_list, hist_get, hist_clear, access_open, pro_until, ws_all, ws_row, ws_owner, owner_id, scope_where, send_audio_topic, set_active_ws,
     set_setting, sk, song_quota, tg_call, user_ws, ws_ids, ws_title,
 )
 
@@ -164,6 +164,8 @@ def remember(tracks: list[dict]) -> None:
 # ----------------------------------------------------------------- screens
 async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[str, InlineKeyboardMarkup]:
     rows = [[B("🔎  Search songs & artists", "m:se", style="primary")]]
+    if hist_list(uid, 1):
+        rows.append([B("🕘  Recent searches", "m:hi")])
     if ws:
         rows += [[B("🎵  Playlists", "m:pl"), B("🎤  Artists", "m:ar")],
                  [B("❤️  Favorites", "m:fv"), B("📝  Lyrics", "m:ly")]]
@@ -577,8 +579,8 @@ def is_non_latin(s: str) -> bool:
     return any(c.isalpha() and ord(c) > 0x24F for c in s)
 
 
-async def do_search(bot: Bot, m: Message, query: str) -> None:
-    uid = m.from_user.id
+async def do_search(bot: Bot, m: Message, query: str, uid: int | None = None) -> None:
+    uid = uid or m.from_user.id
     import recognize
     link = recognize.find_link(query)
     if link:  # Instagram / TikTok post: find the song used in it
@@ -633,6 +635,8 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
                           "or send a voice message / music file / Instagram link.</blockquote>", KB([[B("‹ Menu", "m:main")]]))
         return
     remember(trks + by_lyrics)
+    if not lk:
+        hist_add(uid, query)
     rows = [[B(f"🎤  {cut(a['name'], 32)} · {a['fans']:,}", f"a:{a['id']}", style="primary")] for a in arts]
     rows += [
         song_row(f"{'🎯' if (i == 0 and confident) else ''}💿  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}",
@@ -649,6 +653,15 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
             for k in list(WEB)[:250]:
                 WEB.pop(k, None)
         rows += [song_row(f"{'🔗  ' + w.get('platform', 'Link') + ' link: ' if w.get('exact') else '📺  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 28 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
+    qtok = secrets.token_hex(3)
+    SEARCHQ[qtok] = query.strip()[:80]
+    extra = []
+    if len(trks) >= 3:
+        extra.append(B("➕  More results", f"sm:{qtok}:1"))
+    if not by_lyrics and len(finder.clean_query(query).split()) >= 2:
+        extra.append(B("🔤  Search by lyrics", f"sl:{qtok}"))
+    if extra:
+        rows.append(extra)
     if not arts and manage:
         token = secrets.token_hex(3)
         SEARCHQ[token] = query.strip()[:60]
@@ -683,6 +696,28 @@ def artist_screen(a: dict, ws: int | None = None, manage: bool = False) -> tuple
     rows += [[B("🎵  Top songs", f"at:{a['id']}:0"), B("💿  Albums", f"ab:{a['id']}:0")],
              [B("‹ Menu", "m:main")]]
     return text, KB(rows)
+
+
+def more_screen(query: str, token: str, tracks: list[dict], page: int, manage: bool) -> tuple[str, InlineKeyboardMarkup]:
+    pages = max(1, math.ceil(len(tracks) / PER_PAGE))
+    page = min(max(page, 0), pages - 1)
+    chunk = tracks[page * PER_PAGE:(page + 1) * PER_PAGE]
+    remember(chunk)
+    rows = [song_row(f"💿  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
+            for t in chunk]
+    if pages > 1:
+        rows.append(nav(f"sm:{token}", page, pages))
+    rows.append([B("‹ Menu", "m:main")])
+    return f"🔎 <b>{esc(query)}</b> · more results\n<blockquote>💿 Deezer catalog. Tap a song to get it here.</blockquote>", KB(rows)
+
+
+def history_screen(uid: int) -> tuple[str, InlineKeyboardMarkup]:
+    items = hist_list(uid)
+    if not items:
+        return "🕘 <b>Recent searches</b>\n<blockquote>Nothing yet. Search for a song and it shows up here.</blockquote>", KB([[B("‹ Menu", "m:main")]])
+    rows = [[B(f"🔎  {cut(q, 40)}", f"hq:{i}")] for i, q in items]
+    rows.append([B("🗑  Clear", "hx", style="danger"), B("‹ Menu", "m:main")])
+    return "🕘 <b>Recent searches</b>\n<blockquote>Tap one to search it again.</blockquote>", KB(rows)
 
 
 def song_row(label: str, send: str, group: str, manage: bool = True) -> list[InlineKeyboardButton]:
@@ -920,6 +955,14 @@ async def cmd_search(m: Message, command: CommandObject, bot: Bot) -> None:
                                                reply_parameters=None))
 
 
+@router.message(F.chat.type == "private", Command("history", "recent"))
+async def cmd_history(m: Message, bot: Bot) -> None:
+    if not await can_use(bot, m.chat, m.from_user.id):
+        return await deny(m, bot)
+    text, kb = history_screen(m.from_user.id)
+    await say(bot, m, text, kb)
+
+
 @router.message(ALLOWED_MSG, Command("playlists"))
 async def cmd_playlists(m: Message, bot: Bot) -> None:
     if not await can_use(bot, m.chat, m.from_user.id):
@@ -1103,7 +1146,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -1230,6 +1273,9 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             return await edit(cb, text, kb)
         if what == "sw":
             text, kb = switch_screen(uid)
+            return await edit(cb, text, kb)
+        if what == "hi":
+            text, kb = history_screen(uid)
             return await edit(cb, text, kb)
         if what in ("fv", "pl", "ar", "st", "co") and not ws:
             return await no_group(bot, msg)
@@ -1363,6 +1409,40 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             return await cb.answer("Nothing to add.", show_alert=True)
         await cb.answer(f"⏳ Adding {len(tracks)} songs…")
         return spawn(add_songs_task(bot, msg, tracks, ws))
+
+    # ---- more results / lyrics search / history
+    if cmd == "sm":
+        q = SEARCHQ.get(p[1])
+        if not q:
+            return await cb.answer("Search again, this button expired.", show_alert=True)
+        await cb.answer()
+        res = await finder.smart_search(q, 40)
+        text, kb = more_screen(q, p[1], res["tracks"], int(p[2]), manage)
+        return await edit(cb, text, kb)
+    if cmd == "sl":
+        q = SEARCHQ.get(p[1])
+        if not q:
+            return await cb.answer("Search again, this button expired.", show_alert=True)
+        await cb.answer("🔤 Searching lyrics…")
+        found = await music.search_by_lyrics(finder.clean_query(q) or q, 8)
+        if not found:
+            return await cb.answer("No song found with those words.", show_alert=True)
+        remember(found)
+        rows = [song_row(f"🔤💿  {cut(t['artist'] + ' — ' + t['title'], 36)} · {mmss(t['duration'])}", f"t:{t['id']}", f"g:{t['id']}", manage)
+                for t in found]
+        rows.append([B("‹ Menu", "m:main")])
+        return await edit(cb, f"🔎 <b>{esc(q)}</b> · matched by lyrics\n<blockquote>🔤💿 Deezer songs whose lyrics contain these words.</blockquote>", KB(rows))
+    if cmd == "hq":
+        q = hist_get(uid, int(p[1]))
+        if not q:
+            return await cb.answer("Gone.", show_alert=True)
+        await cb.answer("🔎")
+        return await do_search(bot, msg, q, uid)
+    if cmd == "hx":
+        hist_clear(uid)
+        await cb.answer("Cleared")
+        text, kb = history_screen(uid)
+        return await edit(cb, text, kb)
 
     # ---- follow an artist: pick where to watch, then save
     if cmd in ("f", "fq"):
