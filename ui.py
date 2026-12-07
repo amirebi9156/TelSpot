@@ -648,7 +648,7 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
         if len(WEB) > 500:
             for k in list(WEB)[:250]:
                 WEB.pop(k, None)
-        rows += [song_row(f"{'📌  ' + w.get('platform', 'Link') + ' link: ' if w.get('exact') else '📺  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 28 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
+        rows += [song_row(f"{'🔗  ' + w.get('platform', 'Link') + ' link: ' if w.get('exact') else '📺  '}{cut(w['title'] if w.get('exact') else w['artist'] + ' — ' + w['title'], 28 if w.get('exact') else 34)} · {mmss(w['duration'])}", f"w:{w['yt']}", f"wg:{w['yt']}", manage) for w in web]
     if not arts and manage:
         token = secrets.token_hex(3)
         SEARCHQ[token] = query.strip()[:60]
@@ -667,7 +667,7 @@ async def do_search(bot: Bot, m: Message, query: str) -> None:
     if any(not w.get("exact") for w in web):
         legend.append("📺 found on YouTube")
     if any(w.get("exact") for w in web):
-        legend.append("📌 your link: downloaded straight from that page (beats, remixes, anything the catalog lacks)")
+        legend.append("🔗 your link: downloaded straight from that page (beats, remixes, anything the catalog lacks)")
     notes += legend
     note = "\n<blockquote>" + "\n".join(notes) + "</blockquote>"
     await say(bot, m, f"🔎 <b>{esc(query)}</b>{note}", KB(rows))
