@@ -124,6 +124,7 @@ class Track(BaseMiddleware):
 
 router.message.outer_middleware(Track())
 router.callback_query.outer_middleware(Track())
+router.inline_query.outer_middleware(Track())
 
 PRIVATE = F.chat.type == "private"
 

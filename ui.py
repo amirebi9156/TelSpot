@@ -197,6 +197,7 @@ async def main_menu(bot: Bot, ws: int | None, uid: int, private: bool) -> tuple[
     if private and ws is not None and not is_owner(uid) and len(user_ws(uid)) < USER_MAX_GROUPS and is_pro(uid):
         rows.append([B("➕  Connect another group", url=await connect_url(bot))])
     if private:
+        rows.append([InlineKeyboardButton(text="📤  Share a song in a chat", switch_inline_query="")])
         rows.append([B("👤  My settings", "m:ps")] + ([B("⚙️  Settings", "m:cf")] if is_owner(uid) else []))
     return text, KB(rows)
 
@@ -242,6 +243,9 @@ def settings_screen() -> tuple[str, InlineKeyboardMarkup]:
     if paywall_on():
         from core import PRO_PRICE_STARS, PRO_DAYS
         text += f"\n⭐ Personal group: {PRO_PRICE_STARS} Stars / {PRO_DAYS or '∞'} days (/payments, /grant, /revoke, /refund)"
+    import inline
+    if inline.ENABLED is False:
+        text += "\n⚠️ Inline mode is off: @BotFather → /setinline → pick this bot → a placeholder like “Song or artist”."
     if rj and not MAIN_LINK["url"]:
         text += "\n⚠️ No invite link for the main group yet (set MAIN_GROUP_LINK or give the bot the invite right)."
     return text, KB([[B("🔓  Make joining optional" if rj else "🔒  Make joining mandatory", "cfg:rj", style="primary")],
@@ -912,12 +916,16 @@ async def with_status(bot: Bot, msg: Message, job: dlq.Job, work) -> None:
 
 
 async def send_here_task(bot: Bot, cb: CallbackQuery, tr: dict) -> None:
-    msg = cb.message
+    await deliver_song(bot, cb.message, cb.from_user.id, tr)
+
+
+async def deliver_song(bot: Bot, msg: Message, uid: int, tr: dict) -> None:
+    """Send one song to the person (their private chat) with queue status; msg = where they asked."""
     private = msg.chat.type == "private"
-    dest, thread = (msg.chat.id, None) if private else (cb.from_user.id, None)
-    if not song_quota(cb.from_user.id):
+    dest, thread = (msg.chat.id, None) if private else (uid, None)
+    if not song_quota(uid):
         return await say(bot, msg, "⏳ You reached the hourly song limit. Try again a bit later.")
-    job = dlq.start(cb.from_user.id, f"{tr['artist']} — {tr['title']}") if private else None
+    job = dlq.start(uid, f"{tr['artist']} — {tr['title']}") if private else None
     if private and job is None:
         return await say(bot, msg, f"⏳ You already have {dlq.MAX_ACTIVE_PER_USER} downloads running. Wait for one to finish.")
 
@@ -1071,6 +1079,11 @@ async def cmd_menu(m: Message, command: CommandObject, bot: Bot) -> None:
     arg = (command.args or "").strip()
     if m.chat.type == "private" and arg == "lyrics":
         return await ask_lyrics(bot, m)
+    if m.chat.type == "private" and arg.startswith("dz_") and arg[3:].isdigit():  # from an inline result
+        tr = TRK.get(int(arg[3:])) or await music.track(int(arg[3:]))
+        if not tr:
+            return await say(bot, m, "Song not found.")
+        return await deliver_song(bot, m, m.from_user.id, tr)
     await show_menu(bot, m, m.from_user.id, "\n\n" + help_text())
 
 

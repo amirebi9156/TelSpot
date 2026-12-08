@@ -23,6 +23,8 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **Download queue:** while a song is fetched in private you see your place in the queue, a progress bar and a ✖ Cancel button (up to 3 downloads per person at once).
 
+- **Inline mode:** type `@YourBot song name` in any chat to share songs. In @BotFather run `/setinline` for your bot once. Songs the bot already has play right in the chat; others show a card whose button opens the bot and sends the song to whoever taps it.
+
 ## Personal groups (multi-user)
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:

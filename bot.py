@@ -25,6 +25,7 @@ import access
 import collections_
 import favorites
 import i18n
+import inline
 import lyrics
 import payments
 import playlists
@@ -188,12 +189,19 @@ async def main() -> None:
     dp.include_router(router)  # lyrics first, then the menu
     dp.include_router(workspaces.router)
     dp.include_router(payments.router)
+    dp.include_router(inline.router)
     dp.include_router(collections_.router)
     dp.include_router(ui.router)
     dp.include_router(favorites.router)
     await setup_identity(bot)
     access.announce_claim()
     await setup_main_link(bot)
+    try:
+        inline.ENABLED = bool((await bot.get_me()).supports_inline_queries)
+        if not inline.ENABLED:
+            log.warning("Inline mode is OFF. In @BotFather: /setinline -> choose this bot -> a placeholder like 'Song or artist'.")
+    except Exception as e:
+        log.info("could not read inline support: %s", e)
     try:
         cmds = [
             BotCommand(command="menu", description="Open the menu"),
@@ -222,7 +230,7 @@ async def main() -> None:
             releases.release_loop(bot),
             payments.expiry_loop(bot),
             # handle_signals=False: let SIGTERM from systemd stop the whole process
-            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query"], handle_signals=False),
+            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query", "inline_query"], handle_signals=False),
         )
     finally:
         await bot.session.close()

@@ -114,5 +114,7 @@ EXTRA = {
     "Searching the best source…": "در حال پیدا کردن بهترین منبع…", "Song ": "آهنگ ", " of ": " از ", "Cancel": "لغو",
     "✖ Cancelling…": "✖ در حال لغو…", "Already finished.": "قبلاً تمام شده.", "✖ Cancelled:": "✖ لغو شد:", " added before)": " آهنگ قبلش اضافه شده بود)",
     "Wait for one to finish.": "صبر کنید یکی تمام شود.", "downloads running.": "دانلود در حال اجراست.", "⏳ You already have": "⏳ شما همین الان",
+    "Share a song in a chat": "اشتراک آهنگ در یک چت",
+    "⚠️ Inline mode is off: @BotFather → /setinline → pick this bot → a placeholder like “Song or artist”.": "⚠️ حالت inline خاموش است: @BotFather ← /setinline ← همین ربات را انتخاب کنید ← یک متن راهنما مثل «Song or artist» بدهید.",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }
