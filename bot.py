@@ -126,6 +126,10 @@ async def on_reply_word(message: Message, bot: Bot) -> None:
 async def on_private_clip(message: Message, bot: Bot) -> None:
     """Voice, video, audio or an audio/video file sent as a document: identify the song (Shazam-style).
     Tagged music files ask first: identify or lyrics."""
+    if ui.is_list_file(message):  # a .csv / .txt song list: import as a playlist
+        if await can_use(bot, message.chat, message.from_user.id):
+            await ui.offer_csv(bot, message)
+        return
     if not ui.clip_of(message):
         return
     if not await can_use(bot, message.chat, message.from_user.id):

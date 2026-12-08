@@ -38,6 +38,9 @@ _NEXT_DATA_RE = re.compile(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', re
 def parse_playlist_id(s: str) -> str | None:
     """Accepts a playlist URL, a spotify:playlist: URI or a bare 22-char id."""
     s = s.strip()
+    c = re.fullmatch(r"csv[:_]([0-9a-f]{10})", s)
+    if c:
+        return "csv_" + c.group(1)  # a playlist made from an imported file
     m = _ID_RE.search(s)
     if m:
         return m.group(1)
@@ -97,7 +100,23 @@ def parse_embed(html: str) -> dict:
     return {"name": name, "tracks": tracks, "cover_url": cover_url, "color": color}
 
 
+def save_csv_list(name: str, tracks: list[dict]) -> str:
+    """Store an imported song list; returns its playlist id (csv_<hex>)."""
+    import hashlib
+    import json
+    key = hashlib.sha1((name + "|" + "|".join(t["id"] for t in tracks)).encode()).hexdigest()[:10]
+    db.execute("INSERT OR REPLACE INTO csv_lists VALUES (?,?,?)", (key, name, json.dumps(tracks, ensure_ascii=False)))
+    db.commit()
+    return "csv_" + key
+
+
 async def fetch_playlist(session: aiohttp.ClientSession, pid: str) -> dict:
+    if pid.startswith("csv_"):
+        import json
+        row = db.execute("SELECT name, data FROM csv_lists WHERE key=?", (pid[4:],)).fetchone()
+        if not row:
+            raise RuntimeError("the imported list is missing")
+        return {"name": row[0], "tracks": json.loads(row[1]), "cover_url": None, "color": None}
     url = f"https://open.spotify.com/embed/playlist/{pid}"
     async with session.get(url, headers=HEADERS, timeout=aiohttp.ClientTimeout(total=30)) as r:
         if r.status != 200:
@@ -108,6 +127,8 @@ async def fetch_playlist(session: aiohttp.ClientSession, pid: str) -> dict:
 
 async def fetch_track_cover(session: aiohttp.ClientSession, track_id: str) -> bytes | None:
     """Cover art via Spotify's public oEmbed endpoint. Optional: failures are ignored."""
+    if not re.fullmatch(r"[A-Za-z0-9]{22}", track_id or ""):
+        return None  # a song from an imported file has no Spotify id
     try:
         timeout = aiohttp.ClientTimeout(total=15)
         async with session.get(
@@ -275,7 +296,7 @@ def pick_topic_color(rgb: tuple | None) -> int | None:
 async def send_cover(bot: Bot, session: aiohttp.ClientSession, chat_id: int, pid: str, topic_id: int, data: dict) -> None:
     """Post the playlist cover as the first (pinned) message of its topic."""
     img = await fetch_image(session, data["cover_url"]) if data.get("cover_url") else None
-    caption = f"{data['name']}\nhttps://open.spotify.com/playlist/{pid}"
+    caption = data["name"] if pid.startswith("csv_") else f"{data['name']}\nhttps://open.spotify.com/playlist/{pid}"
     try:
         if img:
             msg = await tg_call(
@@ -350,7 +371,8 @@ def add_playlist_id(chat_id: int, pid: str, name: str = "") -> None:
         return
     if old and not old.endswith("\n"):
         old += "\n"
-    p.write_text(old + f"https://open.spotify.com/playlist/{pid}" + (f"  # {name}" if name else "") + "\n", encoding="utf-8")
+    ref = f"csv:{pid[4:]}" if pid.startswith("csv_") else f"https://open.spotify.com/playlist/{pid}"
+    p.write_text(old + ref + (f"  # {name}" if name else "") + "\n", encoding="utf-8")
 
 
 def remove_playlist_id(chat_id: int, pid: str) -> None:

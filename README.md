@@ -124,3 +124,6 @@ Afterwards open the management menu any time with `sudo telspot`. It covers inst
 ## Notes
 
 For personal use only. Keep the group private, and respect the terms of the services you connect and copyright law in your country.
+
+## Playlists over 100 songs (CSV import)
+Spotify's public page only exposes ~100 tracks. Export the playlist as CSV (e.g. [exportify.net](https://exportify.net)) and send the `.csv` file to the bot in private chat. It shows how many songs it found and asks to confirm; then it adds them to their own topic in the background. A plain `.txt` with one `Artist - Title` per line works too. Limit per file: `CSV_MAX_TRACKS` (default 500, owner unlimited).

@@ -25,6 +25,7 @@ from aiogram.types import (
 )
 
 import favorites
+import csvimport
 import dlq
 import health
 import i18n
@@ -34,7 +35,7 @@ import music
 import playlists
 import releases
 from core import (
-    ALLOWED_CB, ALLOWED_MSG, CHAT_ID, MAIN_LINK, PICKS_TOPIC_NAME, USER_MAX_GROUPS, active_ws, can_manage, can_use, db,
+    ALLOWED_CB, ALLOWED_MSG, CHAT_ID, CSV_MAX_TRACKS, MAIN_LINK, PICKS_TOPIC_NAME, USER_MAX_GROUPS, active_ws, can_manage, can_use, db,
     dl_lock, fetch_image, is_owner, limits, log, require_join, is_pro, paywall_on, hist_add, hist_list, hist_get, hist_clear, access_open, pro_until, ws_all, ws_row, ws_owner, owner_id, scope_where, send_audio_topic, set_active_ws,
     set_setting, sk, song_quota, tg_call, user_ws, ws_ids, ws_title,
 )
@@ -1014,6 +1015,75 @@ async def add_songs_task(bot: Bot, ctx: Message, tracks: list[dict], ws: int = C
     await say(bot, ctx, text)
 
 
+# ---------------------------------------------------------------- playlists from a CSV file
+PENDING_CSV: dict[str, tuple[int, int, str, list[dict]]] = {}
+
+
+def is_list_file(m: Message) -> bool:
+    d = m.document
+    name = (d.file_name or "").lower() if d else ""
+    return bool(d) and (name.endswith((".csv", ".tsv", ".txt")) or (d.mime_type or "") in ("text/csv", "text/plain"))
+
+
+async def offer_csv(bot: Bot, m: Message) -> None:
+    """A .csv / .txt song list was sent in private: show what was found and ask before importing."""
+    uid = m.from_user.id
+    ws = ws_of(m.chat, uid)
+    if not ws:
+        return await no_group(bot, m)
+    if not await can_manage(bot, ws, uid):
+        return await no_rights(bot, m, ws)
+    if len(playlists.read_playlist_ids(ws)) >= limits(ws)[0]:
+        return await say(bot, m, f"❌ This group already has {len(playlists.read_playlist_ids(ws))} playlists (the limit). Remove one first.")
+    d = m.document
+    if (d.file_size or 0) > csvimport.MAX_BYTES:
+        return await say(bot, m, "The file is too big (max 2 MB).")
+    try:
+        buf = await bot.download(d)
+        tracks, skipped = csvimport.parse(buf.read())
+    except ValueError as e:
+        return await say(bot, m, f"❌ {esc(str(e))}")
+    except Exception as e:
+        log.warning("csv download failed: %s", e)
+        return await say(bot, m, "❌ I could not read that file. Send it again.")
+    if not is_owner(uid) and len(tracks) > CSV_MAX_TRACKS:
+        return await say(bot, m, f"❌ {len(tracks)} songs is too many (max {CSV_MAX_TRACKS} per file). Split the file.")
+    name = re.sub(r"\.(csv|tsv|txt)$", "", d.file_name or "Imported playlist", flags=re.I).replace("_", " ").strip()[:60] or "Imported playlist"
+    token = secrets.token_hex(3)
+    PENDING_CSV[token] = (uid, ws, name, tracks)
+    first = "\n".join(f"• {esc(t['artist'])} — {esc(t['title'])}" for t in tracks[:3])
+    mins = max(1, len(tracks) * 15 // 60)
+    text = (f"📥 <b>{esc(name)}</b>\n{len(tracks)} songs found"
+            + (f" ({skipped} skipped: empty or duplicate)" if skipped else "") + f"\n{first}\n…\n"
+            f"They are added to their own topic in the background (about {mins} min). Import?")
+    await say(bot, m, text, KB([[B(f"✅  Import {len(tracks)} songs", f"ci:{token}:y", style="success"), B("✖  Cancel", f"ci:{token}:n")]]))
+
+
+async def import_csv(bot: Bot, cb: CallbackQuery, token: str, yes: bool) -> None:
+    item = PENDING_CSV.pop(token, None)
+    if not item or item[0] != cb.from_user.id:
+        return await cb.answer("This import expired. Send the file again.", show_alert=True)
+    if not yes:
+        await cb.answer("Cancelled")
+        return await edit(cb, "✖ Cancelled.")
+    _, ws, name, tracks = item
+    if len(playlists.read_playlist_ids(ws)) >= limits(ws)[0]:
+        return await cb.answer("This group is full of playlists. Remove one first.", show_alert=True)
+    pid = playlists.save_csv_list(name, tracks)
+    playlists.add_playlist_id(ws, pid, name)
+    await cb.answer("✔")
+    await edit(cb, f"✅ Importing <b>{esc(name)}</b> ({len(tracks)} songs) into its own topic. "
+                   "It runs in the background; songs appear one by one.")
+
+    async def run() -> None:
+        async with aiohttp.ClientSession() as session:
+            try:
+                await playlists.sync_playlist(bot, ws, pid, session)
+            except Exception as e:
+                log.error("sync after csv import failed for %s: %s", pid, e)
+    spawn(run())
+
+
 # ---------------------------------------------------------------- playlists
 async def add_playlist_from_text(bot: Bot, m: Message, text: str, ws: int = CHAT_ID) -> None:
     pid = playlists.parse_playlist_id(text)
@@ -1302,7 +1372,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|ps|xq|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|ps|xq|ci|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -1569,6 +1639,8 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         await cb.answer(f"⏳ Adding {len(tracks)} songs…")
         return spawn(add_songs_task(bot, msg, tracks, ws))
 
+    if cmd == "ci":
+        return await import_csv(bot, cb, p[1], p[2] == "y")
     if cmd == "xq":
         job = dlq.JOBS.get(p[1])
         if not job or job.uid != uid:
