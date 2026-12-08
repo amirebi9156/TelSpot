@@ -230,7 +230,7 @@ async def main() -> None:
             releases.release_loop(bot),
             payments.expiry_loop(bot),
             # handle_signals=False: let SIGTERM from systemd stop the whole process
-            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query", "inline_query"], handle_signals=False),
+            dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query", "inline_query", "chosen_inline_result"], handle_signals=False),
         )
     finally:
         await bot.session.close()

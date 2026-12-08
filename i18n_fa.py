@@ -116,5 +116,6 @@ EXTRA = {
     "Wait for one to finish.": "صبر کنید یکی تمام شود.", "downloads running.": "دانلود در حال اجراست.", "⏳ You already have": "⏳ شما همین الان",
     "Share a song in a chat": "اشتراک آهنگ در یک چت",
     "⚠️ Inline mode is off: @BotFather → /setinline → pick this bot → a placeholder like “Song or artist”.": "⚠️ حالت inline خاموش است: @BotFather ← /setinline ← همین ربات را انتخاب کنید ← یک متن راهنما مثل «Song or artist» بدهید.",
+    "💡 For songs to appear inside the chat: @BotFather → /setinlinefeedback → this bot → Enabled.": "💡 برای اینکه آهنگ داخل خود چت ظاهر شود: @BotFather ← /setinlinefeedback ← همین ربات ← Enabled.",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }

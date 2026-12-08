@@ -91,6 +91,7 @@ configure() {
     "ACCESS_ANSWER|Secret answer new users must give (empty = no question)"
     "MAIN_GROUP_LINK|Invite link of your group, shown to users as recommended (empty = auto)"
     "REQUIRE_JOIN_DEFAULT|Must users join your group first? 1 = yes, 0 = no, only recommended (changeable later in /settings)"
+    "STORAGE_CHAT_ID|Optional: id of a PRIVATE channel (bot is admin) where inline songs are uploaded; empty = the person's own bot chat"
     "PRO_PRICE_STARS|Telegram Stars for a personal group (0 = free)"
     "PRO_DAYS|Days one payment lasts (0 = forever)"
   )

@@ -23,7 +23,7 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **Download queue:** while a song is fetched in private you see your place in the queue, a progress bar and a ✖ Cancel button (up to 3 downloads per person at once).
 
-- **Inline mode:** type `@YourBot song name` in any chat to share songs. In @BotFather run `/setinline` for your bot once. Songs the bot already has play right in the chat; others show a card whose button opens the bot and sends the song to whoever taps it.
+- **Inline mode:** type `@YourBot song name` in any chat to share songs. In @BotFather run `/setinline` for your bot once. Pick a result and the bot downloads the song and puts the audio **into that very message** (enable `/setinlinefeedback` → Enabled in @BotFather; optional `STORAGE_CHAT_ID` = a private channel the bot uploads to, otherwise it uploads to the person's own bot chat). Songs the bot already has appear instantly; if Telegram refuses, the card keeps a button that opens the bot.
 
 ## Personal groups (multi-user)
 

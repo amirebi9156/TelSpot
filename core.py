@@ -43,6 +43,7 @@ USER_SONGS_PER_HOUR = int(_env("USER_SONGS_PER_HOUR", "20") or 20)  # search dow
 PRO_PRICE_STARS = int(_env("PRO_PRICE_STARS", "100") or 0)  # Telegram Stars for a personal group (0 = free)
 PRO_DAYS = int(_env("PRO_DAYS", "30") or 0)                 # how long one payment lasts (0 = forever)
 REQUIRE_JOIN_DEFAULT = _env("REQUIRE_JOIN_DEFAULT", "0") == "1"  # first-run value; the owner changes it in /settings
+STORAGE_CHAT_ID = int(_env("STORAGE_CHAT_ID", "0") or 0)  # private channel the bot uploads inline songs to (0 = the person's own chat)
 MAIN_GROUP_LINK = _env("MAIN_GROUP_LINK")  # invite link of the recommended group (else the bot makes one)
 OWNER_ENV = int(_env("OWNER_ID", "0") or 0)  # your numeric Telegram id (or claim it with /claim)
 CHAT_ID = int(_env("CHAT_ID", "0") or 0)  # supergroup id, like -100123456789

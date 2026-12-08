@@ -246,6 +246,8 @@ def settings_screen() -> tuple[str, InlineKeyboardMarkup]:
     import inline
     if inline.ENABLED is False:
         text += "\n⚠️ Inline mode is off: @BotFather → /setinline → pick this bot → a placeholder like “Song or artist”."
+    elif inline.ENABLED:
+        text += "\n💡 For songs to appear inside the chat: @BotFather → /setinlinefeedback → this bot → Enabled."
     if rj and not MAIN_LINK["url"]:
         text += "\n⚠️ No invite link for the main group yet (set MAIN_GROUP_LINK or give the bot the invite right)."
     return text, KB([[B("🔓  Make joining optional" if rj else "🔒  Make joining mandatory", "cfg:rj", style="primary")],
@@ -825,13 +827,13 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = 
         _adding.discard(skey)
 
 
-async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None, job: dlq.Job | None = None) -> None:
+async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None, job: dlq.Job | None = None) -> str:
     """Send the song to one chat only (the person's private chat). Nothing goes to the group."""
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
     cached = db.execute("SELECT file_id FROM files WHERE track_id=?", (fkey,)).fetchone()
     if cached:
         await tg_call(lambda: bot.send_audio(chat_id, cached[0], message_thread_id=thread))
-        return
+        return cached[0]
     tmp = tempfile.mkdtemp(prefix="telspot_here_")
     try:
         try:
@@ -859,6 +861,7 @@ async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None,
         db.execute("INSERT OR REPLACE INTO files VALUES (?, ?)", (fkey, msg.audio.file_id))
         db.commit()
         await health.ok(bot, "download", "downloads work again")
+        return msg.audio.file_id
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -883,7 +886,7 @@ def cancel_kb(job: dlq.Job) -> InlineKeyboardMarkup:
 WATCH_EVERY = 2.5  # seconds between status edits
 
 
-async def watch_job(bot: Bot, chat_id: int, message_id: int, job: dlq.Job) -> None:
+async def watch_job(bot: Bot, chat_id: int | None, message_id: int | None, job: dlq.Job, inline_id: str | None = None) -> None:
     """Keep the status message up to date until the job ends (edits only when the text changes)."""
     last = ""
     while job.state != "done":
@@ -891,8 +894,11 @@ async def watch_job(bot: Bot, chat_id: int, message_id: int, job: dlq.Job) -> No
         if text != last:
             last = text
             try:
-                await bot.edit_message_text(text, chat_id=chat_id, message_id=message_id,
-                                            reply_markup=cancel_kb(job), parse_mode="HTML")
+                if inline_id:  # a message sent through inline mode
+                    await bot.edit_message_text(text, inline_message_id=inline_id, reply_markup=cancel_kb(job), parse_mode="HTML")
+                else:
+                    await bot.edit_message_text(text, chat_id=chat_id, message_id=message_id,
+                                                reply_markup=cancel_kb(job), parse_mode="HTML")
             except Exception:
                 pass
         await asyncio.sleep(WATCH_EVERY)
