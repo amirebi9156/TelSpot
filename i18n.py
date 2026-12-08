@@ -50,11 +50,22 @@ FA: dict[str, str] = {
     "Lyrics are sent to you in private, so the group stays clean.": "متن آهنگ در خصوصی برایتان فرستاده می‌شود تا گروه شلوغ نشود.",
     "Your preferences. They only change what you see.": "ترجیحات شما. فقط چیزی را که خودتان می‌بینید عوض می‌کند.",
 }
-EXACT = {"on": "روشن", "off": "خاموش"}  # only when a whole <b>..</b> says exactly this
+from i18n_fa import EXTRA  # noqa: E402
+
+FA.update(EXTRA)
+EXACT = {"on": "روشن", "off": "خاموش", "optional": "اختیاری", "mandatory": "اجباری",
+         "open to everyone": "باز برای همه", "secret question required": "نیازمند سؤال مخفی",
+         "English only": "فقط انگلیسی", "English + Persian": "انگلیسی + فارسی"}  # only when a whole <b>..</b> says exactly this
+def _multi(k: str) -> bool:
+    """Plain message text only uses phrases (several words), so a lone word inside a lyric or a title is safe."""
+    return " " in k.strip() or k.endswith(":") or "(" in k or k.startswith(" ")
+
+
 _RE = re.compile("(?<![A-Za-z])(" + "|".join(re.escape(k) for k in sorted(FA, key=len, reverse=True)) + ")(?![A-Za-z])")
+_RE_MULTI = re.compile("(?<![A-Za-z])(" + "|".join(re.escape(k) for k in sorted((k for k in FA if _multi(k)), key=len, reverse=True)) + ")(?![A-Za-z])")
 _BOLD = re.compile(r"<b>(.*?)</b>", re.S)
 _USER = re.compile(r"(<a [^>]*>.*?</a>|<code>.*?</code>)", re.S)  # names and links are never translated
-SKIP_CB = ("t:", "g:", "w:", "wg:", "a:", "at:", "ab:", "al:", "hq:", "lg:", "sw:", "pl:rm", "ar:rm", "co:rm", "f:", "fc:", "cfg:g")
+SKIP_CB = ("t:", "g:", "w:", "wg:", "a:", "at:", "ab:", "al:", "hq:", "lg:", "sw:", "pl:rm", "ar:rm", "co:rm", "f:", "fc:", "cfg:g:", "cfg:gd:")
 
 
 def lang(uid: int | None) -> str:
@@ -92,14 +103,17 @@ def fa(text: str) -> str:
     if not text:
         return text
 
+    if text.strip() in FA:  # a whole short text (alert, button) is exactly one phrase
+        return FA[text.strip()]
+
     def tr(plain: str) -> str:
-        return _RE.sub(lambda m: FA[m.group(1)], plain)
+        return _RE_MULTI.sub(lambda m: FA[m.group(1)], plain)
 
     def bold(m: re.Match) -> str:
         inner = m.group(1)
         if inner in EXACT:
             return f"<b>{EXACT[inner]}</b>"
-        return f"<b>{tr(inner) if inner in FA else inner}</b>"
+        return f"<b>{FA[inner] if inner in FA else inner}</b>"
 
     parts = _USER.split(_BOLD.sub(lambda m: "\x00" + bold(m) + "\x01", text))
     out = []
@@ -115,7 +129,12 @@ def fa(text: str) -> str:
 def fa_button(b: InlineKeyboardButton) -> InlineKeyboardButton:
     if (b.callback_data or "").startswith(SKIP_CB):
         return b
-    return b.model_copy(update={"text": fa(b.text)})
+    return b.model_copy(update={"text": _RE.sub(lambda m: FA[m.group(1)], b.text)})
+
+
+def _skip(text: str) -> bool:
+    """Lyrics and other long free text must never be touched."""
+    return len(text) > 1500 or (text.startswith("🎵 ") and not text.startswith("🎵 <b>"))
 
 
 def tx(uid: int | None, text: str, markup=None):
@@ -126,4 +145,42 @@ def tx(uid: int | None, text: str, markup=None):
         rows = [[fa_button(b) if isinstance(b, InlineKeyboardButton) else b for b in row]
                 for row in markup.inline_keyboard]
         markup = InlineKeyboardMarkup(inline_keyboard=rows)
-    return fa(text), markup
+    return (text if _skip(text or "") else fa(text)), markup
+
+
+# ---------------------------------------------------------------- every outgoing message
+import contextvars  # noqa: E402
+
+CUR: contextvars.ContextVar[int] = contextvars.ContextVar("cur_uid", default=0)
+TEXT_METHODS = ("SendMessage", "EditMessageText", "EditMessageReplyMarkup")
+
+
+def localize(method) -> None:
+    """Translate an outgoing call in place when it goes to a Persian reader in private (alerts: whoever pressed)."""
+    name = type(method).__name__
+    if name == "AnswerCallbackQuery":
+        uid = CUR.get()
+        if method.text:
+            method.text, _ = tx(uid, method.text)
+        return
+    if name not in TEXT_METHODS:
+        return
+    chat = getattr(method, "chat_id", None)
+    if not isinstance(chat, int) or chat <= 0:
+        return
+    if hasattr(method, "text"):
+        method.text, method.reply_markup = tx(chat, method.text, method.reply_markup)
+    else:
+        _, method.reply_markup = tx(chat, "", method.reply_markup)
+
+
+from aiogram import Bot  # noqa: E402
+
+
+class TelBot(Bot):
+    async def __call__(self, method, request_timeout=None):
+        try:
+            localize(method)
+        except Exception:  # a translation problem must never stop a message
+            pass
+        return await super().__call__(method, request_timeout=request_timeout)

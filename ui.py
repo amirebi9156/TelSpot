@@ -47,6 +47,11 @@ PROMPT_SEARCH = "🔎 Send a song name, an artist, or a line of lyrics you remem
 PROMPT_LYRICS = "📝 Send a song name, like: Artist - Title (reply to this message). You can also just send me the music file."
 PROMPT_COLL = "🗂 Send a name for the new collection (reply to this message)"
 PROMPTS = {PROMPT_PLAYLIST, PROMPT_SEARCH, PROMPT_LYRICS, PROMPT_COLL}
+PROMPT_BACK = {i18n.fa(p): p for p in PROMPTS}  # a Persian reader sees the prompt translated; map it back
+
+
+def prompt_of(text: str | None) -> str | None:
+    return PROMPT_BACK.get(text, text)
 COLL_PICK: dict[str, dict] = {}  # token -> {"name", "ws", "icons"} while the emoji is being chosen
 LYR: dict[str, list[dict]] = {}  # token -> lyrics candidates
 
@@ -88,8 +93,6 @@ def _thread(m: Message) -> int | None:
 
 
 async def say(bot: Bot, m: Message, text: str, markup=None) -> Message:
-    if m.chat.type == "private":
-        text, markup = i18n.tx(m.chat.id, text, markup)
     return await tg_call(
         lambda: bot.send_message(
             m.chat.id, text, message_thread_id=_thread(m), reply_markup=markup,
@@ -99,8 +102,6 @@ async def say(bot: Bot, m: Message, text: str, markup=None) -> Message:
 
 
 async def edit(cb: CallbackQuery, text: str, markup=None) -> None:
-    if cb.message is not None and cb.message.chat.type == "private":
-        text, markup = i18n.tx(cb.from_user.id, text, markup)
     try:
         await cb.message.edit_text(text, reply_markup=markup, parse_mode="HTML", disable_web_page_preview=True)
     except TelegramBadRequest as e:
@@ -941,9 +942,10 @@ async def show_menu(bot: Bot, m: Message, uid: int, note: str = "") -> None:
     await say(bot, m, text + note, kb)
 
 
-async def no_group(bot: Bot, m: Message) -> None:
+async def no_group(bot: Bot, m: Message, uid: int | None = None) -> None:
+    """uid: the person who asked (m may be the bot's own message when a button was pressed)."""
     await say(bot, m, "📁 You have no group connected yet. Add me to your own supergroup (with Topics) to use this.",
-              KB([[await connect_button(bot, m.from_user.id)]]))
+              KB([[await connect_button(bot, uid or m.from_user.id)]]))
 
 
 async def no_rights(bot: Bot, m: Message, ws: int | None) -> None:
@@ -1136,18 +1138,18 @@ async def start_coll_pick(bot: Bot, m: Message) -> None:
 
 async def is_prompt_reply(m: Message, bot: Bot) -> bool:
     r = m.reply_to_message
-    return bool(r and r.text in PROMPTS and r.from_user and r.from_user.id == await my_id(bot))
+    return bool(r and prompt_of(r.text) in PROMPTS and r.from_user and r.from_user.id == await my_id(bot))
 
 
 @router.message(ALLOWED_MSG, F.text, is_prompt_reply)
 async def on_prompt_reply(m: Message, bot: Bot) -> None:
     if not await can_use(bot, m.chat, m.from_user.id):
         return await deny(m, bot)
-    if m.reply_to_message.text == PROMPT_LYRICS:
+    if prompt_of(m.reply_to_message.text) == PROMPT_LYRICS:
         return await do_lyrics_search(bot, m, m.text)
-    if m.reply_to_message.text == PROMPT_COLL:
+    if prompt_of(m.reply_to_message.text) == PROMPT_COLL:
         return await start_coll_pick(bot, m)
-    if m.reply_to_message.text == PROMPT_PLAYLIST:
+    if prompt_of(m.reply_to_message.text) == PROMPT_PLAYLIST:
         ws, manage = await ctx(bot, m.chat, m.from_user.id)
         if not manage:
             return await no_rights(bot, m, ws)
@@ -1307,7 +1309,7 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             text, kb = history_screen(uid)
             return await edit(cb, text, kb)
         if what in ("fv", "pl", "ar", "st", "co") and not ws:
-            return await no_group(bot, msg)
+            return await no_group(bot, msg, uid)
         if what == "co":
             if not manage:
                 return await no_rights(bot, msg, ws)

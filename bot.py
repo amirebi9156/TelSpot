@@ -24,6 +24,7 @@ from aiogram.types import (
 import access
 import collections_
 import favorites
+import i18n
 import lyrics
 import payments
 import playlists
@@ -175,8 +176,14 @@ async def setup_main_link(bot: Bot) -> None:
 async def main() -> None:
     if not BOT_TOKEN or not CHAT_ID:
         sys.exit("BOT_TOKEN and CHAT_ID must be set in .env")
-    bot = Bot(BOT_TOKEN)
+    bot = i18n.TelBot(BOT_TOKEN)
     dp = Dispatcher()
+
+    @dp.update.outer_middleware()
+    async def _who(handler, event, data):  # alerts (callback answers) go out in the language of whoever pressed
+        u = data.get("event_from_user")
+        i18n.CUR.set(u.id if u else 0)
+        return await handler(event, data)
     dp.include_router(access.router)  # first: unverified/blocked people never reach the rest
     dp.include_router(router)  # lyrics first, then the menu
     dp.include_router(workspaces.router)
