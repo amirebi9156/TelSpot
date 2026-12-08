@@ -21,6 +21,8 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **Persian interface + personal settings:** `/mysettings` (👤 My settings) sets language (English / فارسی, default from your Telegram language), default lyrics translation and whether searches are remembered.
 
+- **Download queue:** while a song is fetched in private you see your place in the queue, a progress bar and a ✖ Cancel button (up to 3 downloads per person at once).
+
 ## Personal groups (multi-user)
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:

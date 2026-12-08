@@ -190,18 +190,23 @@ def pick_youtube(track: dict) -> str:
     return ranked[0][1]["id"]
 
 
-def download_audio(track: dict, outdir: str) -> str:
+def download_audio(track: dict, outdir: str, progress=None) -> str:
     """Find the best YouTube match and download it as m4a (no ffmpeg needed)."""
-    return download_video(pick_youtube(track), outdir)
+    vid = pick_youtube(track)
+    if progress:
+        progress({"status": "searching"})  # lets a cancel stop it before the download starts
+    return download_video(vid, outdir, progress)
 
 
-def download_video(video_id: str, outdir: str) -> str:
+def download_video(video_id: str, outdir: str, progress=None) -> str:
     """YouTube video id, or a full link (SoundCloud and other pages yt-dlp can read)."""
     link = video_id.startswith("http")
     opts = ytdlp_opts(
         noplaylist=True, format=AUDIO_FMT_SC if link and "soundcloud" in video_id else AUDIO_FMT_YT,
         outtmpl=os.path.join(outdir, "%(id)s.%(ext)s")
     )
+    if progress:
+        opts["progress_hooks"] = [progress]
     with yt_dlp.YoutubeDL(opts) as ydl:
         info = ydl.extract_info(video_id if link else f"https://www.youtube.com/watch?v={video_id}", download=True)
         return ydl.prepare_filename(info)

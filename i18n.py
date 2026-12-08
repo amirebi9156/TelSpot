@@ -58,7 +58,7 @@ EXACT = {"on": "روشن", "off": "خاموش", "optional": "اختیاری", "m
          "English only": "فقط انگلیسی", "English + Persian": "انگلیسی + فارسی"}  # only when a whole <b>..</b> says exactly this
 def _multi(k: str) -> bool:
     """Plain message text only uses phrases (several words), so a lone word inside a lyric or a title is safe."""
-    return " " in k.strip() or k.endswith(":") or "(" in k or k.startswith(" ")
+    return k != k.strip() or " " in k.strip() or k.endswith(":") or "(" in k or k.startswith(" ")
 
 
 _RE = re.compile("(?<![A-Za-z])(" + "|".join(re.escape(k) for k in sorted(FA, key=len, reverse=True)) + ")(?![A-Za-z])")

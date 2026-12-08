@@ -110,5 +110,9 @@ EXTRA = {
     " songs": " آهنگ", " albums": " آلبوم",
     "not yet": "هنوز نه", "s ago": " ثانیه پیش", " min ago": " دقیقه پیش", " h ago": " ساعت پیش",
     "Main group": "گروه اصلی", " group": " گروه",
+    "In queue:": "در صف:", " ahead of you": " نفر جلوتر از شما", "Starting…": "در حال شروع…", "Sending…": "در حال ارسال…",
+    "Searching the best source…": "در حال پیدا کردن بهترین منبع…", "Song ": "آهنگ ", " of ": " از ", "Cancel": "لغو",
+    "✖ Cancelling…": "✖ در حال لغو…", "Already finished.": "قبلاً تمام شده.", "✖ Cancelled:": "✖ لغو شد:", " added before)": " آهنگ قبلش اضافه شده بود)",
+    "Wait for one to finish.": "صبر کنید یکی تمام شود.", "downloads running.": "دانلود در حال اجراست.", "⏳ You already have": "⏳ شما همین الان",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }

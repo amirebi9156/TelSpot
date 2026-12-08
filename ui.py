@@ -25,6 +25,7 @@ from aiogram.types import (
 )
 
 import favorites
+import dlq
 import health
 import i18n
 import links
@@ -765,7 +766,7 @@ def songs_page(title: str, tracks: list[dict], page: int, prefix: str, kind: str
 
 
 # ------------------------------------------------------------ adding songs
-async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID) -> tuple[str, str]:
+async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = None) -> tuple[str, str]:
     """Returns ('ok'|'dup'|'fail', detail)."""
     key = releases.release_key(tr["artist"], tr["title"])
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
@@ -785,11 +786,12 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID) -> tuple[str, str]:
             tmp = tempfile.mkdtemp(prefix="telspot_pick_")
             try:
                 track = {"artist": tr["artist"], "title": tr["title"], "duration": tr["duration"]}
-                async with dl_lock():
+                async with dlq.slot(job):
+                    hook = job.hook if job else None
                     if tr.get("yt"):
-                        path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp)
+                        path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp, hook)
                     else:
-                        path = await asyncio.to_thread(playlists.download_audio, track, tmp)
+                        path = await asyncio.to_thread(playlists.download_audio, track, tmp, hook)
                 img = None
                 if tr.get("cover"):
                     async with aiohttp.ClientSession() as session:
@@ -809,6 +811,8 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID) -> tuple[str, str]:
         db.commit()
         await health.ok(bot, "download", "downloads work again")
         return "ok", ""
+    except dlq.Cancelled:
+        return "cancel", ""
     except Exception as e:
         log.warning("add song failed: %s - %s: %s", tr["artist"], tr["title"], e)
         await health.fail(bot, "download", "Downloads keep failing (songs added from the menu)", str(e), threshold=5)
@@ -817,7 +821,7 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID) -> tuple[str, str]:
         _adding.discard(skey)
 
 
-async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None) -> None:
+async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None, job: dlq.Job | None = None) -> None:
     """Send the song to one chat only (the person's private chat). Nothing goes to the group."""
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
     cached = db.execute("SELECT file_id FROM files WHERE track_id=?", (fkey,)).fetchone()
@@ -827,15 +831,20 @@ async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None)
     tmp = tempfile.mkdtemp(prefix="telspot_here_")
     try:
         try:
-            async with dl_lock():
+            async with dlq.slot(job):
+                hook = job.hook if job else None
                 if tr.get("yt"):
-                    path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp)
+                    path = await asyncio.to_thread(playlists.download_video, tr.get("url") or tr["yt"], tmp, hook)
                 else:
                     path = await asyncio.to_thread(playlists.download_audio,
-                                                   {"artist": tr["artist"], "title": tr["title"], "duration": tr["duration"]}, tmp)
+                                                   {"artist": tr["artist"], "title": tr["title"], "duration": tr["duration"]}, tmp, hook)
+        except dlq.Cancelled:
+            raise
         except Exception as e:
             await health.fail(bot, "download", "Downloads keep failing (songs from the menu)", str(e), threshold=5)
             raise
+        if job:
+            job.state = "sending"
         img = None
         if tr.get("cover"):
             async with aiohttp.ClientSession() as session:
@@ -850,32 +859,132 @@ async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None)
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def job_text(job: dlq.Job) -> str:
+    name = f"<b>{esc(job.label)}</b>"
+    if job.state == "queued":
+        n = dlq.ahead(job)
+        return f"⏳ {name}\nIn queue: {n} ahead of you" if n else f"⏳ {name}\nStarting…"
+    if job.state == "sending":
+        return f"📤 {name}\nSending…"
+    head = f"⬇️ {name}"
+    if job.total > 1:
+        head += f"\nSong {min(job.done + 1, job.total)} of {job.total}"
+    return head + "\n" + (dlq.bar(job.pct) if job.pct else "Searching the best source…")
+
+
+def cancel_kb(job: dlq.Job) -> InlineKeyboardMarkup:
+    return KB([[B("✖  Cancel", f"xq:{job.id}", style="danger")]])
+
+
+WATCH_EVERY = 2.5  # seconds between status edits
+
+
+async def watch_job(bot: Bot, chat_id: int, message_id: int, job: dlq.Job) -> None:
+    """Keep the status message up to date until the job ends (edits only when the text changes)."""
+    last = ""
+    while job.state != "done":
+        text = job_text(job)
+        if text != last:
+            last = text
+            try:
+                await bot.edit_message_text(text, chat_id=chat_id, message_id=message_id,
+                                            reply_markup=cancel_kb(job), parse_mode="HTML")
+            except Exception:
+                pass
+        await asyncio.sleep(WATCH_EVERY)
+
+
+async def with_status(bot: Bot, msg: Message, job: dlq.Job, work) -> None:
+    """Show the status message (position / progress / Cancel) around `work()`; remove it when done."""
+    status = await say(bot, msg, job_text(job), cancel_kb(job))
+    watcher = asyncio.create_task(watch_job(bot, msg.chat.id, status.message_id, job))
+    try:
+        await work()
+    except dlq.Cancelled:
+        await say(bot, msg, f"✖ Cancelled: <b>{esc(job.label)}</b>")
+    finally:
+        dlq.finish(job)
+        watcher.cancel()
+        try:
+            await bot.delete_message(msg.chat.id, status.message_id)
+        except Exception:
+            pass
+
+
 async def send_here_task(bot: Bot, cb: CallbackQuery, tr: dict) -> None:
     msg = cb.message
     private = msg.chat.type == "private"
     dest, thread = (msg.chat.id, None) if private else (cb.from_user.id, None)
     if not song_quota(cb.from_user.id):
         return await say(bot, msg, "⏳ You reached the hourly song limit. Try again a bit later.")
-    try:
-        await send_here(bot, tr, dest, thread)
-    except TelegramForbiddenError:
-        await say(bot, msg, "Open me in private and press Start once, then tap the song again. "
-                  "Songs you only want for yourself are sent there.",
-                  KB([[B("📩  Open the bot", url=f"https://t.me/{(await bot.me()).username}?start=menu", style="primary")]]))
-    except Exception as e:
-        log.warning("send here failed: %s", e)
-        await say(bot, msg, f"❌ Could not get <b>{esc(tr['artist'])} — {esc(tr['title'])}</b>: {esc(cut(str(e), 120))}")
+    job = dlq.start(cb.from_user.id, f"{tr['artist']} — {tr['title']}") if private else None
+    if private and job is None:
+        return await say(bot, msg, f"⏳ You already have {dlq.MAX_ACTIVE_PER_USER} downloads running. Wait for one to finish.")
+
+    async def work() -> None:
+        try:
+            await send_here(bot, tr, dest, thread, job)
+        except TelegramForbiddenError:
+            await say(bot, msg, "Open me in private and press Start once, then tap the song again. "
+                      "Songs you only want for yourself are sent there.",
+                      KB([[B("📩  Open the bot", url=f"https://t.me/{(await bot.me()).username}?start=menu", style="primary")]]))
+        except dlq.Cancelled:
+            raise
+        except Exception as e:
+            log.warning("send here failed: %s", e)
+            await say(bot, msg, f"❌ Could not get <b>{esc(tr['artist'])} — {esc(tr['title'])}</b>: {esc(cut(str(e), 120))}")
+
+    if job:
+        await with_status(bot, msg, job, work)
+    else:
+        await work()
 
 
 async def add_songs_task(bot: Bot, ctx: Message, tracks: list[dict], ws: int = CHAT_ID) -> None:
+    job = None
+    if ctx.chat.type == "private":  # status + Cancel only where the person is alone with the bot
+        label = f"{tracks[0]['artist']} — {tracks[0]['title']}" if len(tracks) == 1 else f"{len(tracks)} songs"
+        job = dlq.start(ctx.chat.id, label, len(tracks))
+        if job is None:
+            return await say(bot, ctx, f"⏳ You already have {dlq.MAX_ACTIVE_PER_USER} downloads running. Wait for one to finish.")
     ok = dup = fail = 0
     last = ("", "")
-    for tr in tracks:
-        status, detail = await add_song(bot, tr, ws)
-        ok, dup, fail = ok + (status == "ok"), dup + (status == "dup"), fail + (status == "fail")
-        last = (status, detail)
-        if len(tracks) > 1:
-            await asyncio.sleep(1.5)
+    result: dict = {}
+
+    async def work() -> None:
+        nonlocal ok, dup, fail, last
+        for tr in tracks:
+            if job:
+                job.check()
+                job.pct = 0
+            status, detail = await add_song(bot, tr, ws, job)
+            if status == "cancel":
+                raise dlq.Cancelled("cancelled")
+            ok, dup, fail = ok + (status == "ok"), dup + (status == "dup"), fail + (status == "fail")
+            last = (status, detail)
+            if job:
+                job.done += 1
+            if len(tracks) > 1:
+                await asyncio.sleep(1.5)
+
+    if job:
+        status_msg = await say(bot, ctx, job_text(job), cancel_kb(job))
+        watcher = asyncio.create_task(watch_job(bot, ctx.chat.id, status_msg.message_id, job))
+        try:
+            await work()
+        except dlq.Cancelled:
+            note = f" ({ok} added before)" if ok else ""
+            await say(bot, ctx, f"✖ Cancelled: <b>{esc(job.label)}</b>{note}")
+            return
+        finally:
+            dlq.finish(job)
+            watcher.cancel()
+            try:
+                await bot.delete_message(ctx.chat.id, status_msg.message_id)
+            except Exception:
+                pass
+    else:
+        await work()
     where = "this group" if ctx.chat.id == ws else "your group"
     if len(tracks) == 1:
         t = tracks[0]
@@ -1174,7 +1283,7 @@ async def on_private_text(m: Message, bot: Bot) -> None:
         await do_search(bot, m, m.text.strip())
 
 
-CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|ps|noop)(:|$)"
+CB_PATTERN = r"^(m|pl|ar|a|at|ab|al|ap|t|g|w|wg|lg|f|fq|fs|fo|fc|st|sw|cfg|rc|rl|lfa|lm|co|cp|sm|sl|hq|hx|ps|xq|noop)(:|$)"
 
 
 @router.callback_query(ALLOWED_CB, F.data.regexp(CB_PATTERN))
@@ -1440,6 +1549,13 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
             return await cb.answer("Nothing to add.", show_alert=True)
         await cb.answer(f"⏳ Adding {len(tracks)} songs…")
         return spawn(add_songs_task(bot, msg, tracks, ws))
+
+    if cmd == "xq":
+        job = dlq.JOBS.get(p[1])
+        if not job or job.uid != uid:
+            return await cb.answer("Already finished.")
+        job.cancel()
+        return await cb.answer("✖ Cancelling…")
 
     # ---- more results / lyrics search / history
     if cmd == "sm":
