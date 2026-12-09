@@ -14,6 +14,7 @@ REPEAT_AFTER = 12 * 3600  # remind again if a problem lasts this long
 
 _fails: dict[str, int] = {}
 _alerted: dict[str, float] = {}
+_first: dict[str, float] = {}  # when the current failure streak began
 LAST_OK: dict[str, float] = {}  # "playlists" / "releases": time of last finished cycle
 RECENT: deque = deque(maxlen=8)  # latest problems, for /status
 
@@ -76,10 +77,12 @@ async def alert(bot: Bot, text: str, to: int | None = None) -> None:
             log.warning("alert could not be delivered: %s", e)
 
 
-async def fail(bot: Bot, key: str, what: str, err: str = "", threshold: int = 3, to: int | None = None) -> bool:
-    """Count a failure; alert when it happened `threshold` times in a row. Returns True if alerted now."""
+async def fail(bot: Bot, key: str, what: str, err: str = "", threshold: int = 3, to: int | None = None, min_age: float = 0) -> bool:
+    """Count a failure; alert when it happened `threshold` times in a row (and, with min_age, for that many
+    seconds). Returns True if alerted now."""
     _fails[key] = _fails.get(key, 0) + 1
-    if _fails[key] < threshold:
+    _first.setdefault(key, time.time())
+    if _fails[key] < threshold or time.time() - _first[key] < min_age:
         return False
     last = _alerted.get(key)
     if last and time.time() - last < REPEAT_AFTER:
@@ -94,6 +97,7 @@ async def fail(bot: Bot, key: str, what: str, err: str = "", threshold: int = 3,
 
 async def ok(bot: Bot, key: str, what: str = "", to: int | None = None) -> None:
     n = _fails.pop(key, 0)
+    _first.pop(key, None)
     if key in _alerted:
         _alerted.pop(key, None)
         if what:

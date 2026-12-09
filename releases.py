@@ -161,6 +161,10 @@ def parse_yt_feed(xml_bytes: bytes) -> list[dict]:
     return items
 
 
+# Feeds (YouTube especially) often answer 503 for a few minutes; only bother the admin if one stays broken this long.
+SRC_ALERT_AFTER = 6 * 3600
+
+
 async def fetch_yt(session: aiohttp.ClientSession, channel_id: str) -> list[dict]:
     url = YT_FEED.format(channel_id)
     async with session.get(url, headers=HEADERS, timeout=aiohttp.ClientTimeout(total=20)) as r:
@@ -371,7 +375,8 @@ async def release_cycle(bot: Bot, session: aiohttp.ClientSession) -> None:
                                                        "Follow the artist again from /search to add the right profile.",
                                                        to=ws_owner(cid) or None)
                 else:
-                    await health.fail(bot, f"src:{platform}:{sid}", f"Cannot check {PLATFORM_NAME[platform]} source {sid}", err, threshold=5)
+                    await health.fail(bot, f"src:{platform}:{sid}", f"Cannot check {PLATFORM_NAME[platform]} source {sid}", err, threshold=5,
+                                      min_age=SRC_ALERT_AFTER)
                 return platform, sid, None
 
     fetched = {(p, s): items for p, s, items in await asyncio.gather(*(fetch(p, s) for p, s in sources))}
