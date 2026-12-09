@@ -355,6 +355,8 @@ async def ensure_topic(bot: Bot, chat_id: int, pid: str, data: dict, session: ai
 
 # -------------------------------------------------------------------- sync
 _pl_locks: dict[str, asyncio.Lock] = {}
+PROGRESS: dict[str, "object"] = {}  # sk(chat,pid) -> async callback(done, total, failed): live progress for an import
+CANCELLED: set[str] = set()         # sk(chat,pid) values whose running sync must stop
 
 
 async def sync_playlist(bot: Bot, chat_id: int, pid: str, session: aiohttp.ClientSession) -> None:
@@ -405,7 +407,13 @@ async def _sync_playlist(bot: Bot, chat_id: int, pid: str, session: aiohttp.Clie
         return
     log.info("%s: %d new track(s)", name, len(todo))
 
-    for t in todo:
+    cb = PROGRESS.get(pk)
+    failed_n = 0
+    for i, t in enumerate(todo):
+        if pk in CANCELLED:
+            return
+        if cb:
+            await cb(i, len(todo), failed_n)
         fr = db.execute(
             "SELECT attempts FROM failed WHERE playlist_id=? AND track_id=?", (pk, t["id"])
         ).fetchone()
@@ -432,10 +440,13 @@ async def _sync_playlist(bot: Bot, chat_id: int, pid: str, session: aiohttp.Clie
         except Exception as e:
             log.warning("failed: %s - %s (%s)", t["artist"], t["title"], e)
             await health.fail(bot, "download", "Downloads keep failing (playlists)", str(e), threshold=5)
+            failed_n += 1
             attempts = (fr[0] if fr else 0) + 1
             db.execute("INSERT OR REPLACE INTO failed VALUES (?,?,?)", (pk, t["id"], attempts))
             db.commit()
         await asyncio.sleep(SEND_DELAY)
+    if cb:
+        await cb(len(todo), len(todo), failed_n)
 
 
 async def sync_all(bot: Bot) -> None:

@@ -127,5 +127,8 @@ EXTRA = {
     "This import expired. Send the file again.": "این ایمپورت منقضی شد. فایل را دوباره بفرستید.", "✖ Cancelled.": "✖ لغو شد.",
     "This group is full of playlists. Remove one first.": "این گروه پر از پلی‌لیست است. اول یکی را حذف کنید.",
     "It runs in the background; songs appear one by one.": "در پس‌زمینه انجام می‌شود؛ آهنگ‌ها یکی‌یکی می‌آیند.",
+    "✖  Stop import": "✖  توقف ایمپورت", "✖ Import stopped. Songs already sent stay in the topic.": "✖ ایمپورت متوقف شد. آهنگ‌های فرستاده‌شده داخل تاپیک می‌مانند.",
+    "Stopped": "متوقف شد", "✅ Done": "✅ تمام شد", " failed": " ناموفق", "about ": "حدود ", " min left": " دقیقه مانده",
+    "Only the group's admin can do this.": "فقط ادمین گروه می‌تواند این کار را بکند.",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }

@@ -1072,8 +1072,36 @@ async def import_csv(bot: Bot, cb: CallbackQuery, token: str, yes: bool) -> None
     pid = playlists.save_csv_list(name, tracks)
     playlists.add_playlist_id(ws, pid, name)
     await cb.answer("✔")
-    await edit(cb, f"✅ Importing <b>{esc(name)}</b> ({len(tracks)} songs) into its own topic. "
-                   "It runs in the background; songs appear one by one.")
+    pk = sk(ws, pid)
+    total = len(tracks)
+    started = time.monotonic()
+    state = {"last": 0.0}
+    markup = KB([[B("✖  Stop import", f"ci:{ws}:{pid}:x")]])
+    chat_id, mid = cb.message.chat.id, cb.message.message_id
+
+    def text_for(done: int, failed: int, final: str = "") -> str:
+        bar = dlq.bar(done * 100 / max(total, 1))
+        eta = ""
+        if done >= 3 and not final:
+            left = (time.monotonic() - started) / done * (total - done)
+            eta = f"\n⏱ about {max(1, int(left // 60))} min left"
+        fl = f" · ⚠️ {failed} failed" if failed else ""
+        return f"📥 <b>{esc(name)}</b>\n{final or bar}\n{done}/{total}{fl}{eta}"
+
+    async def progress(done: int, tot: int, failed: int) -> None:
+        now = time.monotonic()
+        if done < tot and now - state["last"] < 8:
+            return
+        state["last"] = now
+        try:
+            fin = "✅ Done" if done >= tot else ""
+            await bot.edit_message_text(text_for(done, failed, fin), chat_id=chat_id, message_id=mid,
+                                        reply_markup=None if fin else markup)
+        except Exception:
+            pass
+    playlists.PROGRESS[pk] = progress
+    playlists.CANCELLED.discard(pk)
+    await edit(cb, text_for(0, 0), markup)
 
     async def run() -> None:
         async with aiohttp.ClientSession() as session:
@@ -1081,7 +1109,24 @@ async def import_csv(bot: Bot, cb: CallbackQuery, token: str, yes: bool) -> None
                 await playlists.sync_playlist(bot, ws, pid, session)
             except Exception as e:
                 log.error("sync after csv import failed for %s: %s", pid, e)
+            finally:
+                playlists.PROGRESS.pop(pk, None)
     spawn(run())
+
+
+async def stop_import(bot: Bot, cb: CallbackQuery, ws_s: str, pid: str) -> None:
+    """Stop a running CSV import; songs already sent stay, the rest is dropped from the group's list."""
+    try:
+        ws = int(ws_s)
+    except ValueError:
+        return await cb.answer()
+    pk = sk(ws, pid)
+    if not await can_manage(bot, ws, cb.from_user.id):
+        return await cb.answer("Only the group's admin can do this.", show_alert=True)
+    playlists.CANCELLED.add(pk)
+    playlists.remove_playlist_id(ws, pid)
+    await cb.answer("Stopped")
+    await edit(cb, "✖ Import stopped. Songs already sent stay in the topic.")
 
 
 # ---------------------------------------------------------------- playlists
@@ -1640,6 +1685,8 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         return spawn(add_songs_task(bot, msg, tracks, ws))
 
     if cmd == "ci":
+        if p[-1] == "x":
+            return await stop_import(bot, cb, p[1], p[2])
         return await import_csv(bot, cb, p[1], p[2] == "y")
     if cmd == "xq":
         job = dlq.JOBS.get(p[1])
