@@ -1095,7 +1095,7 @@ async def import_csv(bot: Bot, cb: CallbackQuery, token: str, yes: bool) -> None
         state["last"] = now
         try:
             fin = "✅ Done" if done >= tot else ""
-            await bot.edit_message_text(text_for(done, failed, fin), chat_id=chat_id, message_id=mid,
+            await bot.edit_message_text(text_for(done, failed, fin), chat_id=chat_id, message_id=mid, parse_mode="HTML",
                                         reply_markup=None if fin else markup)
         except Exception:
             pass
