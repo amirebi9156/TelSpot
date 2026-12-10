@@ -1,19 +1,48 @@
-# Tel Spot
+<p align="center"><img src="docs/banner.png" alt="Tel Spot" width="100%"></p>
 
-**English** · [فارسی](README.fa.md)
+<p align="center">
+<b>English</b> · <a href="README.fa.md">فارسی</a><br>
+Your music, in Telegram. A light self-hosted bot: Spotify playlists, new releases, lyrics and more, inside a Topics supergroup.<br><br>
+<img alt="python" src="https://img.shields.io/badge/python-3.11+-blue"> <img alt="aiogram" src="https://img.shields.io/badge/aiogram-3-2aabee"> <img alt="sqlite" src="https://img.shields.io/badge/state-SQLite-lightgrey"> <img alt="no premium" src="https://img.shields.io/badge/Spotify-no%20login%20needed-1db954">
+</p>
 
-Your music, in Telegram. One private supergroup with Topics, and a light bot (single process, no ffmpeg, SQLite state) that does three things:
+## ✨ What it does
 
-1. **Playlists**: every Spotify playlist becomes a topic; its tracks are uploaded as audio and new tracks are picked up automatically. The playlist cover is posted (and pinned) at the top of its topic.
-2. **New releases**: watches the artists you choose on **YouTube** and **SoundCloud** and posts each new song to one topic (`🆕 New Releases`) as soon as *any* platform shows it first. The copy that appears later on another platform is skipped.
-3. **Lyrics** (optionally with a **line-by-line Persian translation**: toggle “English + Persian” in the lyrics list, or tap the button under any lyrics; each English line is followed by its Persian line): no button under songs (keeps the group clean). Open the bot in private and send a song name or the music file, or reply to a song in the group with `/lyrics` (or the word `lyrics` / `متن` / `تکست`). Lyrics always arrive in your private chat with the bot (press Start there once). Source: [LRCLIB](https://lrclib.net).
+| | |
+| --- | --- |
+| 🎧 **Playlists** | Every public Spotify playlist becomes a topic, with cover, and new tracks are added automatically. Over 100 songs? Import a CSV. |
+| 🆕 **New releases** | Follow artists on YouTube and SoundCloud; the first platform to show a new song wins. |
+| 📝 **Lyrics + Persian** | Line-by-line Persian translation, lyrics by memory, music-file and voice recognition. |
+| 🔎 **Smart search** | Names, links (Spotify, Deezer, YouTube, SoundCloud), lyric lines, inline mode in any chat. |
+| ❤️ **Favorites & collections** | React with an emoji and the song is copied to its topic. |
+| 👥 **Personal groups** | Anyone can connect their own group. Optional paid plans with Telegram Stars. |
+| 🌐 **Persian interface** | Full فارسی UI, per-user settings, download queue with progress and cancel. |
 
-4. **Control from Telegram**: everything above can be managed from the group or from a private chat with the bot (see below).
+## 📸 Preview
 
-4. **Collections**: make your own topics with an emoji icon (`/collections`, or create a topic by hand with an icon and the bot binds it, or `/bind 🔥` inside an old topic). React with that emoji on any song and the bot copies it into that topic; remove the reaction and the copy goes away. Telegram lets an emoji be both a topic icon and a reaction only for a short list (about 🔥 🏆 ⚡ 💯 🎉 …) unless the group allows custom-emoji reactions. ❤️ stays Favorites.
-4. **Favorites**: react with ❤️ to any song in the group and the bot copies it into the `❤️ Favorites` topic (created on first use). Remove the heart and the copy is removed. Needs the bot to be a group admin; songs sent before this feature that came from playlists work too, older new-release/search songs do not.
+<p align="center">
+<img src="docs/menu.png" width="23%"> <img src="docs/search.png" width="23%"> <img src="docs/lyrics.png" width="23%"> <img src="docs/playlists.png" width="23%">
+</p>
+<p align="center"><sub>Illustrative previews of the bot's screens (menu, search, lyrics with Persian translation, a group with topics).</sub></p>
 
-No Spotify login, developer app or Premium is needed. Playlists are read from Spotify's public embed page, so each playlist just has to be **Public**.
+## 🚀 Install (one line)
+
+```bash
+curl -fsSL -o /tmp/telspot-install.sh https://raw.githubusercontent.com/amirebi9156/TelSpot/main/install.sh && sudo bash /tmp/telspot-install.sh
+```
+
+Then manage everything with `sudo telspot` (settings, playlists, artists, logs, `sudo telspot update`).
+
+**You need:** a bot from @BotFather · a **private supergroup with Topics** where the bot is admin (*Manage Topics*, *Pin Messages*) · a server **outside Iran**. Playlists must be **Public**. No Spotify login, developer app or Premium.
+
+> **Renamed from Spotigram?** Run the one-line install once: it moves `/opt/spotigram` to `/opt/telspot` and keeps your settings and data.
+
+## 📚 Details
+
+<details>
+<summary><b>Features in depth</b></summary>
+
+Playlists are read from Spotify's public embed page, so each playlist just has to be **Public**.
 
 - **Links:** paste a Spotify / Deezer / YouTube / SoundCloud track (or Spotify artist) link and I open that song like a search result.
 
@@ -25,7 +54,9 @@ No Spotify login, developer app or Premium is needed. Playlists are read from Sp
 
 - **Inline mode:** type `@YourBot song name` in any chat to share songs. In @BotFather run `/setinline` for your bot once. Pick a result and the bot downloads the song and puts the audio **into that very message** (enable `/setinlinefeedback` → Enabled in @BotFather; optional `STORAGE_CHAT_ID` = a private channel the bot uploads to, otherwise it uploads to the person's own bot chat). Songs the bot already has appear instantly; if Telegram refuses, the card keeps a button that opens the bot.
 
-## Personal groups (multi-user)
+</details>
+<details>
+<summary><b>Personal groups (multi-user)</b></summary>
 
 Tel Spot is built so that **your server is the origin and everyone personalizes it**:
 
@@ -37,7 +68,10 @@ Tel Spot is built so that **your server is the origin and everyone personalizes 
 - If the bot is removed from a group it is disconnected and its owner is told; the data is kept.
 - In BotFather enable **Allow Groups** for the bot (default on). Use `/groups` in private to switch between your groups.
 
-## Using it from Telegram
+</details>
+
+<details>
+<summary><b>Using it from Telegram: commands</b></summary>
 
 Works in a group the bot is connected to and in a private chat with the bot. Send `/menu` for buttons. Management (add/remove playlists, follow artists, 👥 add to group) is for the group's owner and admins; in the owner's main group only the owner manages.
 
@@ -60,52 +94,67 @@ Search takes a song, an artist, or **a line of lyrics you remember** (3+ words; 
 
 **Persian / non-Latin names**: when Deezer has little or nothing, search also lists YouTube results directly (▶️) and offers to follow the typed name.
 
-## Free vs paid (Telegram Stars)
+</details>
+
+<details>
+<summary><b>Free vs paid (Telegram Stars)</b></summary>
 
 - **Free for everyone:** search engine, lyrics (+ Persian translation), song recognition. The bot is open to all by default (`/settings` → *Require secret question* brings the old gate back).
 - **Paid:** a personal group (own playlists, artists, favorites, collections). The bot shows what the price includes and takes payment in **Telegram Stars** (`PRO_PRICE_STARS`, `PRO_DAYS`; `0` price = free). When time runs out the group pauses (data kept) and resumes after renewal.
 - **Your main group** is suggested to everyone; `REQUIRE_JOIN_DEFAULT` / `/settings` decide if joining is mandatory.
 - **Owner tools:** `/settings` → *Connected groups* (creator, address, members, plan, disconnect), `telspot`-side `python bot.py groups`, `/payments`, `/grant <id> [days]`, `/revoke <id>`, `/refund <charge id>`. Users get `/buy`, `/paysupport`, `/terms`.
 
-## Access control and owner
+</details>
+
+<details>
+<summary><b>Access control and owner</b></summary>
 
 - **Secret question**: set `ACCESS_ANSWER` in the settings (several answers allowed, comma separated; case and spaces are ignored). Anybody using the bot for the first time, in private or in the group, must answer the question (`ACCESS_QUESTION`) in a private chat with the bot. 5 wrong answers lock the user for 15 minutes. Empty `ACCESS_ANSWER` = no question. The answer lives only in your server's `.env`, never in the repo.
 - **Users list**: every person who touches the bot is recorded with numeric id, username and name. See them with `sudo telspot users` on the server, or `/users` in the bot (owner only; you can block, unblock or revoke people there).
 - **Owner**: put your numeric Telegram id in `OWNER_ID` (get it from @userinfobot), or leave it empty: at start the bot prints a one-time code in the log (`sudo telspot logs`), and sending `/claim CODE` to the bot in private makes you the owner. Only someone who can read the server log can claim. The owner counts as admin everywhere and receives alerts and new-user notices.
 - Being verified does not add anyone to the group: membership of the music group is still required.
 
-## One-line install
+</details>
 
-```bash
-curl -fsSL -o /tmp/telspot-install.sh https://raw.githubusercontent.com/amirebi9156/TelSpot/main/install.sh && sudo bash /tmp/telspot-install.sh
-```
-
-Afterwards open the management menu any time with `sudo telspot`. It covers install, update, settings, playlists, artists, start/stop/restart, health check, live logs, statistics, retrying failed tracks, yt-dlp update and uninstall. Most actions also work as commands: `telspot status`, `telspot logs`, `telspot playlists`, `telspot artists`, `telspot update`, ...
-
-> **Renamed from Spotigram.** If you have the old version installed, run the one-line install below once: it moves `/opt/spotigram` to `/opt/telspot`, keeps your settings, playlists, artists and history, and renames the service and the command (`sudo telspot`; the old `spotigram` command keeps working). If you switched to a new bot, put its token in *Edit settings* and make it admin of the group.
-
-## Before you install
+<details>
+<summary><b>Before you install</b></summary>
 
 1. **Telegram**: create a bot with @BotFather. Create a **private** supergroup, turn **Topics** on, add the bot as admin with **Manage Topics** (and **Pin Messages** for pinned covers). You need the group id (starts with `-100`).
 2. **Playlists**: make the playlists you want **Public** in the Spotify app, then copy each link (Share -> Copy link). Add them during install or later from the menu.
 3. **Artists** (optional): in the menu choose *Manage artists*, type an artist name, and pick the YouTube channels and SoundCloud profile the bot found (or paste links). An `Artist - Topic` YouTube channel is the auto-generated audio channel and is usually the fastest source.
 4. Run the server **outside Iran**.
 
-## How it works
+</details>
+
+<details>
+<summary><b>How it works</b></summary>
 
 - **Playlists**: every cycle the bot reads each playlist's embed page and compares it with the database. New tracks are matched on YouTube by name and duration, downloaded as m4a with `yt-dlp` and sent into the playlist's topic. Telegram `file_id`s are reused when a track is in several playlists.
 - **New releases**: YouTube channel RSS feeds and SoundCloud profiles are checked every 3 minutes. The first time an artist is added, existing uploads are only recorded, so nothing old is sent. A new upload is ignored if it looks like a teaser/snippet/live/interview, is shorter than 1 or longer than 12 minutes, or is older than 72 hours. Songs are identified by a normalized "artist + title", so `Artist - Song (Official Video)` and `Song` are the same release.
 - **Lyrics**: long lyrics are sent as a `.txt` file.
 - Everything is stored in `/opt/telspot` (`.env`, `playlists.txt`, `artists.txt`, `state.db`). The two lists are re-read every cycle, so edits need no restart.
 
-## Limits
+</details>
+
+<details>
+<summary><b>Playlists over 100 songs (CSV import)</b></summary>
+
+Spotify's public page only exposes ~100 tracks. Export the playlist as CSV (e.g. [exportify.net](https://exportify.net)) and send the `.csv` file to the bot in private chat. It shows how many songs it found and asks to confirm; then it adds them to their own topic in the background. A plain `.txt` with one `Artist - Title` per line works too. Limit per file: `CSV_MAX_TRACKS` (default 500, owner unlimited).
+
+</details>
+
+<details>
+<summary><b>Limits</b></summary>
 
 - Only **Public** playlists work, and Spotify's embed page exposes the **first 100 tracks** of a playlist. For longer ones, move already-delivered tracks to another playlist (the bot never deletes anything from Telegram) or split the playlist.
 - This relies on unofficial page formats, so Spotify, YouTube or SoundCloud changes can break it. `telspot update` and *Update yt-dlp* fix most cases.
 - Release detection is as fast as the platforms' feeds (YouTube RSS can lag a few minutes). Spotify is not monitored.
 - Lyrics coverage depends on the community database; some songs (especially non-English) may not be found.
 
-## Config (`/opt/telspot/.env`)
+</details>
+
+<details>
+<summary><b>Config (.env)</b></summary>
 
 | Key | Meaning |
 | --- | --- |
@@ -121,9 +170,9 @@ Afterwards open the management menu any time with `sudo telspot`. It covers inst
 | `RELEASE_MAX_AGE_HOURS`, `RELEASE_MIN_SECONDS`, `RELEASE_MAX_SECONDS` | Release filters |
 | `YTDLP_COOKIES` | Optional cookies.txt path if YouTube blocks the server |
 
-## Notes
+</details>
+
+
+## ⚖️ Notes
 
 For personal use only. Keep the group private, and respect the terms of the services you connect and copyright law in your country.
-
-## Playlists over 100 songs (CSV import)
-Spotify's public page only exposes ~100 tracks. Export the playlist as CSV (e.g. [exportify.net](https://exportify.net)) and send the `.csv` file to the bot in private chat. It shows how many songs it found and asks to confirm; then it adds them to their own topic in the background. A plain `.txt` with one `Artist - Title` per line works too. Limit per file: `CSV_MAX_TRACKS` (default 500, owner unlimited).
