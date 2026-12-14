@@ -111,7 +111,7 @@ async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) ->
     new_id = None
     try:
         copy = await tg_call(lambda: bot.copy_message(chat_id, chat_id, msg_id, message_thread_id=coll["topic_id"],
-                                                      disable_notification=True))
+                                                      disable_notification=True, caption=""))
         new_id = copy.message_id
     except TelegramBadRequest as e:
         if "thread" in str(e).lower():

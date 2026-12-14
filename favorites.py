@@ -124,7 +124,7 @@ async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
                 db.execute(f"DELETE FROM favs WHERE {cond}", args)  # old copies lived in the deleted topic
             try:
                 copy = await tg_call(lambda: bot.copy_message(
-                    chat_id, chat_id, msg_id, message_thread_id=tid, disable_notification=True))
+                    chat_id, chat_id, msg_id, message_thread_id=tid, disable_notification=True, caption=""))
                 new_id = copy.message_id
                 break
             except TelegramBadRequest as e:
