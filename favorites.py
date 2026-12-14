@@ -72,6 +72,15 @@ async def _meta(key: str) -> dict | None:
     return None
 
 
+async def strip_caption(bot: Bot, chat_id: int, msg_id: int) -> None:
+    """copyMessage keeps the caption (an empty `caption` is ignored), so remove it from the copy afterwards."""
+    try:
+        await tg_call(lambda: bot.edit_message_caption(chat_id=chat_id, message_id=msg_id, caption=""))
+    except Exception as e:
+        if "not modified" not in str(e).lower():
+            log.debug("could not strip caption of %s: %s", msg_id, e)
+
+
 async def _rebuild(bot: Bot, chat_id: int, key: str, topic: int | None = None) -> int | None:
     """The bot cannot copy the original (e.g. it was sent by a previous bot): send the song again."""
     m = await _meta(key)
@@ -126,6 +135,7 @@ async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
                 copy = await tg_call(lambda: bot.copy_message(
                     chat_id, chat_id, msg_id, message_thread_id=tid, disable_notification=True, caption=""))
                 new_id = copy.message_id
+                await strip_caption(bot, chat_id, new_id)
                 break
             except TelegramBadRequest as e:
                 if attempt == 1 and "thread" in str(e).lower():
