@@ -22,7 +22,7 @@ from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 from aiogram.types import BufferedInputFile, FSInputFile
 
 from core import (
-    AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, ws_ids, ws_owner, ws_title,
+    AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, usage_add, ws_ids, ws_owner, ws_title,
     ws_unregister, db, dl_lock, fetch_image, log, tg_call, ytdlp_opts,
 )
 import health
@@ -235,6 +235,12 @@ def download_video(video_id: str, outdir: str, progress=None) -> str:
 
 # ---------------------------------------------------------------- telegram
 async def send_track(bot: Bot, chat_id: int, topic_id: int, track: dict, session: aiohttp.ClientSession) -> int:
+    mid = await _send_track(bot, chat_id, topic_id, track, session)
+    usage_add(chat_id, "sync")
+    return mid
+
+
+async def _send_track(bot: Bot, chat_id: int, topic_id: int, track: dict, session: aiohttp.ClientSession) -> int:
     cached = db.execute("SELECT file_id FROM files WHERE track_id=?", (track["id"],)).fetchone()
 
     if cached:  # already uploaded once (e.g. same track in another playlist)

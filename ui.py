@@ -37,7 +37,7 @@ import releases
 from core import (
     ALLOWED_CB, ALLOWED_MSG, CHAT_ID, CSV_MAX_TRACKS, MAIN_LINK, PICKS_TOPIC_NAME, USER_MAX_GROUPS, active_ws, can_manage, can_use, db,
     dl_lock, fetch_image, is_owner, limits, log, require_join, is_pro, paywall_on, hist_add, hist_list, hist_get, hist_clear, access_open, pro_until, ws_all, ws_row, ws_owner, owner_id, scope_where, send_audio_topic, set_active_ws,
-    set_setting, sk, song_quota, tg_call, user_ws, ws_ids, ws_title,
+    set_setting, sk, song_quota, tg_call, usage_add, user_ws, ws_ids, ws_title,
 )
 
 router = Router()
@@ -610,6 +610,7 @@ def is_non_latin(s: str) -> bool:
 
 async def do_search(bot: Bot, m: Message, query: str, uid: int | None = None) -> None:
     uid = uid or m.from_user.id
+    usage_add(uid, "search")
     import recognize
     link = recognize.find_link(query)
     if link:  # Instagram / TikTok post: find the song used in it
@@ -775,6 +776,7 @@ def songs_page(title: str, tracks: list[dict], page: int, prefix: str, kind: str
 # ------------------------------------------------------------ adding songs
 async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = None) -> tuple[str, str]:
     """Returns ('ok'|'dup'|'fail', detail)."""
+    usage_add(ws, "add")
     key = releases.release_key(tr["artist"], tr["title"])
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
     skey = sk(ws, key)
@@ -830,6 +832,7 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = 
 
 async def send_here(bot: Bot, tr: dict, chat_id: int, thread: int | None = None, job: dlq.Job | None = None) -> str:
     """Send the song to one chat only (the person's private chat). Nothing goes to the group."""
+    usage_add(chat_id, "dl")
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
     cached = db.execute("SELECT file_id FROM files WHERE track_id=?", (fkey,)).fetchone()
     if cached:

@@ -27,6 +27,7 @@ import favorites
 import i18n
 import inline
 import lyrics
+import admin
 import payments
 import playlists
 import releases
@@ -193,6 +194,7 @@ async def main() -> None:
     dp.include_router(router)  # lyrics first, then the menu
     dp.include_router(workspaces.router)
     dp.include_router(payments.router)
+    dp.include_router(admin.router)
     dp.include_router(inline.router)
     dp.include_router(collections_.router)
     dp.include_router(ui.router)

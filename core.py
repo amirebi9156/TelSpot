@@ -112,6 +112,8 @@ db.executescript(
     CREATE TABLE IF NOT EXISTS hist (
         id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, q TEXT, ts INTEGER, UNIQUE(uid, q));
     CREATE TABLE IF NOT EXISTS plans (uid INTEGER PRIMARY KEY, until INTEGER);
+    CREATE TABLE IF NOT EXISTS usage (
+        day TEXT, who INTEGER, kind TEXT, n INTEGER DEFAULT 0, PRIMARY KEY (day, who, kind));
     CREATE TABLE IF NOT EXISTS payments (
         id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER, stars INTEGER, charge_id TEXT UNIQUE,
         ts INTEGER, days INTEGER, refunded INTEGER DEFAULT 0);
@@ -202,6 +204,16 @@ def ws_unregister(chat_id: int) -> None:
 
 
 FOREVER = 4102444800  # year 2100
+
+
+def usage_add(who: int, kind: str, n: int = 1) -> None:
+    """Count one action for /usage. who = user id (search, dl, lyrics) or group id (sync, add). Never raises."""
+    try:
+        db.execute("INSERT INTO usage VALUES (?,?,?,?) ON CONFLICT(day,who,kind) DO UPDATE SET n=n+excluded.n",
+                   (time.strftime("%Y-%m-%d", time.gmtime()), int(who), kind, n))
+        db.commit()
+    except Exception as e:  # statistics must never break the bot
+        log.debug("usage_add failed: %s", e)
 
 
 def paywall_on() -> bool:

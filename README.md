@@ -176,3 +176,7 @@ Spotify's public page only exposes ~100 tracks. Export the playlist as CSV (e.g.
 ## ⚖️ Notes
 
 For personal use only. Keep the group private, and respect the terms of the services you connect and copyright law in your country.
+
+## Owner: friends and usage
+- `/friend <id or @username>` → that person can connect personal groups **for free, forever** (the paywall only applies to everyone else). `/unfriend`, `/friends` to manage.
+- `/usage [days]` → searches, downloads, synced songs and added songs per group admin and per user (default 7 days, e.g. `/usage 30`).
