@@ -23,7 +23,7 @@ from aiogram.types import BufferedInputFile, FSInputFile
 
 from core import (
     AUDIO_FMT_SC, AUDIO_FMT_YT, CHAT_ID, HEADERS, SEND_DELAY, SYNC_INTERVAL, playlists_file, sk, usage_add, ws_ids, ws_owner, ws_title,
-    ws_unregister, db, dl_lock, fetch_image, log, tg_call, ytdlp_opts,
+    ws_unregister, db, dl_lock, fetch_image, log, tg_call, ytdlp_opts, ytdlp_retry,
 )
 import health
 
@@ -228,9 +228,11 @@ def download_video(video_id: str, outdir: str, progress=None) -> str:
     )
     if progress:
         opts["progress_hooks"] = [progress]
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(video_id if link else f"https://www.youtube.com/watch?v={video_id}", download=True)
-        return ydl.prepare_filename(info)
+    def run():
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(video_id if link else f"https://www.youtube.com/watch?v={video_id}", download=True)
+            return ydl.prepare_filename(info)
+    return ytdlp_retry(run)
 
 
 # ---------------------------------------------------------------- telegram

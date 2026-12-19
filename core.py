@@ -467,12 +467,33 @@ def ytdlp_opts(**extra) -> dict:
     return opts
 
 
+TRANSIENT_DL = ("403", "forbidden", "unable to download", "timed out", "timeout", "http error 5", "429",
+                "connection reset", "incomplete read", "temporarily")
+
+
+def ytdlp_retry(run, tries: int = 3):
+    """Blocking: call run() and repeat it when YouTube/SoundCloud fails for a moment (a 403 on the first
+    try that works on the second is common). Cancelling or a real error (private/removed video) is not retried."""
+    for i in range(1, tries + 1):
+        try:
+            return run()
+        except yt_dlp.utils.DownloadError as e:
+            m = str(e).lower()
+            if i >= tries or not any(k in m for k in TRANSIENT_DL) or "cancel" in m:
+                raise
+            log.info("download failed (%s), retry %d/%d", str(e)[:120], i, tries - 1)
+            time.sleep(1.5 * i)
+
+
 def download_url(url: str, outdir: str, fmt: str) -> tuple[str, dict]:
     """Blocking: download one video/track as audio. Returns (file path, info dict)."""
     opts = ytdlp_opts(noplaylist=True, format=fmt, outtmpl=os.path.join(outdir, "%(id)s.%(ext)s"))
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
-        return ydl.prepare_filename(info), info
+
+    def run():
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            return ydl.prepare_filename(info), info
+    return ytdlp_retry(run)
 
 
 def access_open() -> bool:
