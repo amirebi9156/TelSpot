@@ -109,6 +109,7 @@ async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) ->
                              (chat_id, coll["emoji"], msg_id)).fetchone():
         return False
     new_id = None
+    why = ""
     try:
         copy = await tg_call(lambda: bot.copy_message(chat_id, chat_id, msg_id, message_thread_id=coll["topic_id"],
                                                       disable_notification=True, caption=""))
@@ -121,13 +122,14 @@ async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) ->
             remove(chat_id, coll["emoji"])
             await _say(bot, chat_id, f"⚠️ The topic “{coll['name']}” was deleted, so {coll['emoji']} is free again.")
             return False
+        why = str(e).replace("Bad Request: ", "")[:80]
         log.warning("collection: cannot copy %s (%s), sending the song again", msg_id, e)
         try:
             new_id = await favorites._rebuild(bot, chat_id, key, topic=coll["topic_id"])
         except Exception as e2:
             log.warning("collection rebuild failed: %s", e2)
     if new_id is None:
-        await _say(bot, chat_id, "❌ Could not add that song to the collection.")
+        await _say(bot, chat_id, "❌ Could not add that song to the collection." + (f"\nReason: {why}" if why else ""))
         return False
     db.execute("INSERT OR REPLACE INTO coll_items VALUES (?,?,?,?,?)", (chat_id, coll["emoji"], msg_id, new_id, uid))
     db.commit()
