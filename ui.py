@@ -774,6 +774,24 @@ def songs_page(title: str, tracks: list[dict], page: int, prefix: str, kind: str
 
 
 # ------------------------------------------------------------ adding songs
+async def msg_alive(bot: Bot, chat_id: int, msg_id: int) -> bool:
+    """Does a message still exist? (Telegram never tells the bot about deletions, so probe with a harmless edit.)"""
+    try:
+        await bot.edit_message_reply_markup(chat_id=chat_id, message_id=msg_id)
+    except Exception as e:
+        return "not found" not in str(e).lower() and "message_id_invalid" not in str(e).lower()
+    return True
+
+
+async def picks_alive(bot: Bot, ws: int, key: str) -> bool:
+    """Is at least one recorded copy of this song still in the group? A song nobody can find (deleted, or sent before
+    songs were recorded) counts as gone, so it can be added again."""
+    for (mid,) in db.execute("SELECT msg_id FROM audios WHERE chat_id=? AND key=?", (ws, key)).fetchall():
+        if await msg_alive(bot, ws, mid):
+            return True
+    return False
+
+
 async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = None) -> tuple[str, str]:
     """Returns ('ok'|'dup'|'fail', detail)."""
     usage_add(ws, "add")
@@ -781,7 +799,11 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = 
     fkey = f"yt:{tr['yt']}" if tr.get("yt") else f"dz:{tr['id']}"
     skey = sk(ws, key)
     if db.execute("SELECT 1 FROM picks WHERE key=?", (skey,)).fetchone():
-        return "dup", PICKS_TOPIC_NAME
+        if await picks_alive(bot, ws, key):
+            return "dup", PICKS_TOPIC_NAME
+        db.execute("DELETE FROM picks WHERE key=?", (skey,))  # it was deleted from the topic: add it again
+        db.execute("DELETE FROM audios WHERE chat_id=? AND key=?", (ws, key))
+        db.commit()
     if db.execute("SELECT 1 FROM releases WHERE key=?", (skey,)).fetchone():
         return "dup", releases.RELEASES_TOPIC_NAME
     if skey in _adding:
