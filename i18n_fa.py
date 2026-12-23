@@ -130,5 +130,6 @@ EXTRA = {
     "✖  Stop import": "✖  توقف ایمپورت", "✖ Import stopped. Songs already sent stay in the topic.": "✖ ایمپورت متوقف شد. آهنگ‌های فرستاده‌شده داخل تاپیک می‌مانند.",
     "Stopped": "متوقف شد", "✅ Done": "✅ تمام شد", " failed": " ناموفق", "about ": "حدود ", " min left": " دقیقه مانده",
     "Only the group's admin can do this.": "فقط ادمین گروه می‌تواند این کار را بکند.",
+    "❌ I cannot read that old message (it is too old or was posted by an older version of the bot). Search the song again and add it to the group, then react to the new one.": "❌ نمی‌توانم آن پیام قدیمی را بخوانم (خیلی قدیمی است یا نسخه‌ی قبلی ربات فرستاده). آهنگ را دوباره جستجو و به گروه اضافه کنید، بعد روی نسخه‌ی جدید ری‌اکشن بزنید.",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }

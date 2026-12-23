@@ -129,7 +129,11 @@ async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) ->
         except Exception as e2:
             log.warning("collection rebuild failed: %s", e2)
     if new_id is None:
-        await _say(bot, chat_id, "❌ Could not add that song to the collection." + (f"\nReason: {why}" if why else ""))
+        if "not found" in why.lower():  # Telegram will not let the bot read that old message at all
+            await _say(bot, chat_id, "❌ I cannot read that old message (it is too old or was posted by an older version of the bot). "
+                                     "Search the song again and add it to the group, then react to the new one.")
+        else:
+            await _say(bot, chat_id, "❌ Could not add that song to the collection." + (f"\nReason: {why}" if why else ""))
         return False
     db.execute("INSERT OR REPLACE INTO coll_items VALUES (?,?,?,?,?)", (chat_id, coll["emoji"], msg_id, new_id, uid))
     db.commit()
