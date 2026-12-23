@@ -805,7 +805,10 @@ async def add_song(bot: Bot, tr: dict, ws: int = CHAT_ID, job: dlq.Job | None = 
         db.execute("DELETE FROM audios WHERE chat_id=? AND key=?", (ws, key))
         db.commit()
     if db.execute("SELECT 1 FROM releases WHERE key=?", (skey,)).fetchone():
-        return "dup", releases.RELEASES_TOPIC_NAME
+        if await picks_alive(bot, ws, key):
+            return "dup", releases.RELEASES_TOPIC_NAME
+        # the release post is gone (deleted, or posted before songs were recorded): put it in Picks instead
+        # (the release record stays, so the feed does not announce it again)
     if skey in _adding:
         return "dup", "already being added"
     _adding.add(skey)
