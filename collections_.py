@@ -104,7 +104,7 @@ def _lookup(chat_id: int, reaction) -> dict | None:
 
 
 async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) -> bool:
-    key = favorites.song_key(chat_id, msg_id)
+    key = favorites.song_key(chat_id, msg_id, loose=True)
     if not key or db.execute("SELECT 1 FROM coll_items WHERE chat_id=? AND emoji=? AND src_msg=?",
                              (chat_id, coll["emoji"], msg_id)).fetchone():
         return False
@@ -113,7 +113,9 @@ async def add_item(bot: Bot, chat_id: int, coll: dict, msg_id: int, uid: int) ->
         copy = await tg_call(lambda: bot.copy_message(chat_id, chat_id, msg_id, message_thread_id=coll["topic_id"],
                                                       disable_notification=True, caption=""))
         new_id = copy.message_id
-        await favorites.strip_caption(bot, chat_id, new_id)
+        if not await favorites.strip_caption(bot, chat_id, new_id) and key.startswith("msg:"):
+            await tg_call(lambda: bot.delete_message(chat_id, new_id))  # reacted to ordinary text: not a song
+            return False
     except TelegramBadRequest as e:
         if "thread" in str(e).lower():
             remove(chat_id, coll["emoji"])

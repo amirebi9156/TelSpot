@@ -26,14 +26,18 @@ def _hearts(reactions) -> bool:
     return any(getattr(r, "emoji", "").replace("️", "") in FAV_EMOJIS for r in reactions or [])
 
 
-def song_key(chat_id: int, msg_id: int) -> str | None:
-    """Which song a group message holds, or None if it is not a song the bot sent."""
+def song_key(chat_id: int, msg_id: int, loose: bool = False) -> str | None:
+    """Which song a group message holds, or None if it is not a song the bot sent.
+    loose: a message the bot did not record (posted before songs were tracked) gets a key of its own, so it can
+    still be copied; the caller must check that it really is a song (see strip_caption)."""
     row = db.execute("SELECT key FROM audios WHERE chat_id=? AND msg_id=?", (chat_id, msg_id)).fetchone()
     if row:
         return row[0]
     cond, args = scope_where(chat_id, "playlist_id")
     row = db.execute(f"SELECT track_id FROM tracks WHERE message_id=? AND {cond}", (msg_id, *args)).fetchone()
-    return f"sp:{row[0]}" if row else None
+    if row:
+        return f"sp:{row[0]}"
+    return f"msg:{msg_id}" if loose else None
 
 
 def count(chat_id: int = CHAT_ID) -> int:
@@ -72,13 +76,17 @@ async def _meta(key: str) -> dict | None:
     return None
 
 
-async def strip_caption(bot: Bot, chat_id: int, msg_id: int) -> None:
+async def strip_caption(bot: Bot, chat_id: int, msg_id: int) -> bool:
     """copyMessage keeps the caption (an empty `caption` is ignored), so remove it from the copy afterwards."""
     try:
         await tg_call(lambda: bot.edit_message_caption(chat_id=chat_id, message_id=msg_id, caption=""))
     except Exception as e:
-        if "not modified" not in str(e).lower():
+        err = str(e).lower()
+        if "no caption" in err or "can't be edited" in err:
+            return False  # a plain text message, not a song
+        if "not modified" not in err:
             log.debug("could not strip caption of %s: %s", msg_id, e)
+    return True
 
 
 async def _rebuild(bot: Bot, chat_id: int, key: str, topic: int | None = None) -> int | None:
@@ -119,7 +127,7 @@ async def _rebuild(bot: Bot, chat_id: int, key: str, topic: int | None = None) -
 
 
 async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
-    key = song_key(chat_id, msg_id)
+    key = song_key(chat_id, msg_id, loose=True)
     fk = sk(chat_id, key) if key else None
     if not key or fk in _busy or db.execute("SELECT 1 FROM favs WHERE key=?", (fk,)).fetchone():
         return False
@@ -135,7 +143,9 @@ async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
                 copy = await tg_call(lambda: bot.copy_message(
                     chat_id, chat_id, msg_id, message_thread_id=tid, disable_notification=True, caption=""))
                 new_id = copy.message_id
-                await strip_caption(bot, chat_id, new_id)
+                if not await strip_caption(bot, chat_id, new_id) and key.startswith("msg:"):
+                    await bot.delete_message(chat_id, new_id)  # reacted to ordinary text: not a song
+                    return False
                 break
             except TelegramBadRequest as e:
                 if attempt == 1 and "thread" in str(e).lower():
