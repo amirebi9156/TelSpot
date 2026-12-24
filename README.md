@@ -183,3 +183,18 @@ For personal use only. Keep the group private, and respect the terms of the serv
 ## Owner: friends and usage
 - `/friend <id or @username>` → that person can connect personal groups **for free, forever** (the paywall only applies to everyone else). `/unfriend`, `/friends` to manage.
 - `/usage [days]` → searches, downloads, synced songs and added songs per group admin and per user (default 7 days, e.g. `/usage 30`).
+
+## Web music player (`/player`)
+A Spotify-style player in the browser (computer or phone) for the songs of **your own groups**: topics become playlists, with covers, queue, shuffle, media keys. No Telegram API key needed.
+
+1. In `/opt/telspot/.env` set `PLAYER_PORT=8088` and `PLAYER_URL=http://YOUR_SERVER_IP:8088` (open that port in the firewall), then `sudo telspot restart`.
+2. In the bot send `/player` and press **Open the player**. The link works once; the browser then stays signed in for 30 days (`/player logout` signs out everywhere).
+
+For HTTPS use a domain and Caddy (`apt install caddy`), `/etc/caddy/Caddyfile`:
+```
+music.example.com {
+    reverse_proxy 127.0.0.1:8088
+}
+```
+then `PLAYER_URL=https://music.example.com` and `PLAYER_HOST=127.0.0.1`.
+Notes: songs over 20 MB cannot be served (Telegram bot limit); covers come from Deezer; each person sees only their own groups (the owner also sees the main group).

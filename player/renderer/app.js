@@ -15,8 +15,15 @@ const label = (t) => t.title || t.name || 'Unknown';
 async function boot() {
   if (!window.api) { document.body.textContent = 'Open this with the desktop app.'; return; }
   const st = await api.state();
+  if (st.web && !st.loggedIn) return webLogin();
   if (!st.hasKeys || !st.loggedIn) return loginFlow(st);
   startApp();
+}
+
+function webLogin() {
+  const box = $('#login'); box.classList.remove('hidden'); $('#app').classList.add('hidden'); box.replaceChildren();
+  const c = el('div', 'card'); c.append(el('h2', '', 'Sign in'), el('p', '', 'Open the Tel Spot bot in Telegram and send /player. It replies with a link that signs this browser in for 30 days.'));
+  box.append(c);
 }
 
 function loginFlow(st) {

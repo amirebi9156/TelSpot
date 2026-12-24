@@ -28,6 +28,7 @@ import i18n
 import inline
 import lyrics
 import admin
+import player_web
 import payments
 import playlists
 import releases
@@ -195,6 +196,7 @@ async def main() -> None:
     dp.include_router(workspaces.router)
     dp.include_router(payments.router)
     dp.include_router(admin.router)
+    dp.include_router(player_web.router)
     dp.include_router(inline.router)
     dp.include_router(collections_.router)
     dp.include_router(ui.router)
@@ -225,7 +227,8 @@ async def main() -> None:
         ]
         priv = cmds + [BotCommand(command="history", description="Recent searches"),
                        BotCommand(command="mysettings", description="My settings (language, translation)"),
-                       BotCommand(command="groups", description="My connected groups")]
+                       BotCommand(command="groups", description="My connected groups"),
+                       BotCommand(command="player", description="Open the web music player")]
         await bot.set_my_commands(cmds, scope=BotCommandScopeAllGroupChats())
         await bot.set_my_commands(priv, scope=BotCommandScopeAllPrivateChats())
     except Exception as e:
@@ -235,6 +238,7 @@ async def main() -> None:
             playlists.sync_loop(bot),
             releases.release_loop(bot),
             payments.expiry_loop(bot),
+            player_web.serve(bot),
             # handle_signals=False: let SIGTERM from systemd stop the whole process
             dp.start_polling(bot, allowed_updates=["message", "callback_query", "message_reaction", "my_chat_member", "pre_checkout_query", "inline_query", "chosen_inline_result"], handle_signals=False),
         )

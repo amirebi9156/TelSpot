@@ -28,3 +28,6 @@ npm start                       # real app
 # UI only, with fake data: open renderer/index.html?mock in any browser
 npm run dist                    # Windows installer (run on Windows, or use the GitHub Action)
 ```
+
+## No API key? Use the web player instead
+The bot can serve this same player in your browser (`/player`), see the main README. It needs no Telegram API key, but works only on the songs the bot knows and not above 20 MB.

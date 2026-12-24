@@ -131,5 +131,12 @@ EXTRA = {
     "Stopped": "متوقف شد", "✅ Done": "✅ تمام شد", " failed": " ناموفق", "about ": "حدود ", " min left": " دقیقه مانده",
     "Only the group's admin can do this.": "فقط ادمین گروه می‌تواند این کار را بکند.",
     "❌ I cannot read that old message (it is too old or was posted by an older version of the bot). Search the song again and add it to the group, then react to the new one.": "❌ نمی‌توانم آن پیام قدیمی را بخوانم (خیلی قدیمی است یا نسخه‌ی قبلی ربات فرستاده). آهنگ را دوباره جستجو و به گروه اضافه کنید، بعد روی نسخه‌ی جدید ری‌اکشن بزنید.",
+    "The web player is not switched on. The owner sets PLAYER_PORT and PLAYER_URL in .env.": "پلیر وب روشن نیست. مالک باید PLAYER_PORT و PLAYER_URL را در .env بگذارد.",
+    "Connect a group first (Add playlist / My groups). The player shows the songs of your groups.": "اول یک گروه وصل کنید. پلیر آهنگ‌های گروه‌های شما را نشان می‌دهد.",
+    "✅ Signed out of the player on every device.": "✅ از پلیر در همه‌ی دستگاه‌ها خارج شدید.",
+    "▶️  Open the player": "▶️  باز کردن پلیر",
+    "Open this link on your computer or phone. It works once and expires in 10 minutes; ": "این لینک را روی کامپیوتر یا گوشی باز کنید. یک‌بار کار می‌کند و ۱۰ دقیقه اعتبار دارد؛ ",
+    "then the browser stays signed in for 30 days. ": "بعد مرورگر ۳۰ روز وارد می‌ماند. ",
+    "signs out everywhere.": "از همه‌جا خارج می‌کند.",
     "Open the bot for lyrics": "باز کردن ربات برای متن آهنگ",
 }
