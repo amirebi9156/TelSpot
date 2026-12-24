@@ -167,6 +167,7 @@ def key_of_msg(chat: int, msg: int) -> str | None:
 
 # ------------------------------------------------------------------ files
 _locks: dict[str, asyncio.Lock] = {}
+COVER_SLOTS = asyncio.Semaphore(3)  # at most 3 Deezer lookups at once
 
 
 async def file_id_for(bot: Bot, chat: int, msg: int, uid: int) -> tuple[str, str]:
@@ -322,12 +323,24 @@ def build_app(bot: Bot) -> web.Application:
     async def audio(req):
         uid = auth(req)
         chat = need_group(req, uid)
-        path = await audio_path(bot, chat, int(req.query.get("id", "0")), uid)
+        msg = int(req.query.get("id", "0"))
+        try:
+            path = await audio_path(bot, chat, msg, uid)
+        except web.HTTPException:
+            raise
+        except Exception as e:  # tell the player why (shown as a message), and keep it in the log
+            log.warning("player audio %s/%s failed: %s", chat, msg, e)
+            raise web.HTTPBadGateway(text=f"Telegram refused: {str(e)[:150]}")
         return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
 
     async def cover(req):
         chat = need_group(req, auth(req))
-        p = await cover_path(chat, int(req.query.get("id", "0")))
+        try:
+            async with COVER_SLOTS:
+                p = await asyncio.wait_for(cover_path(chat, int(req.query.get("id", "0"))), 20)
+        except Exception as e:
+            log.info("player cover failed: %s", e)
+            p = None
         if not p:
             raise web.HTTPNotFound()
         return web.FileResponse(p, headers={"Cache-Control": "private, max-age=604800"})

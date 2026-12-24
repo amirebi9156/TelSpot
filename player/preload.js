@@ -1,5 +1,11 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 const call = (name) => (arg) => ipcRenderer.invoke('api:' + name, arg);
-contextBridge.exposeInMainWorld('api', Object.fromEntries(
-  ['state', 'saveKeys', 'sendCode', 'signIn', 'password', 'logout', 'groups', 'topics', 'tracks', 'cover', 'audio', 'cacheInfo', 'clearCache'].map((n) => [n, call(n)])));
+const local = location.protocol === 'file:';
+if (local) { // the Telegram-account mode is only for the bundled pages, never for the remote server page
+  contextBridge.exposeInMainWorld('desktop', {
+    connect: (link) => ipcRenderer.invoke('desktop:connect', link), local: () => ipcRenderer.invoke('desktop:local'), reset: () => ipcRenderer.invoke('desktop:reset'),
+  });
+  contextBridge.exposeInMainWorld('api', Object.fromEntries(
+    ['state', 'saveKeys', 'sendCode', 'signIn', 'password', 'logout', 'groups', 'topics', 'tracks', 'cover', 'audio', 'cacheInfo', 'clearCache'].map((n) => [n, call(n)])));
+}

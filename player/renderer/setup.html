@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Tel Spot Player</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="screen"><div class="card">
+  <h2>Connect to your bot</h2>
+  <p>In Telegram, open your Tel Spot bot and send <b>/player</b>. Right-click <b>Open the player</b> → <i>Copy link address</i> and paste it here. This needs no Telegram API key.</p>
+  <label>Link from the bot</label>
+  <input id="link" type="text" placeholder="http://your-server:8088/login?t=…" spellcheck="false">
+  <div class="err" id="err"></div>
+  <button class="btn" id="go">Connect</button>
+  <details><summary>Advanced: sign in with my own Telegram API key</summary>
+    <p style="margin-top:10px">Connects straight to Telegram with your account (needs an API ID/hash from my.telegram.org).</p>
+    <button class="btn sec" id="local">Use my Telegram account</button></details>
+</div></div>
+<script src="setup.js"></script>
+</body></html>

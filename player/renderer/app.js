@@ -22,7 +22,7 @@ async function boot() {
 
 function webLogin() {
   const box = $('#login'); box.classList.remove('hidden'); $('#app').classList.add('hidden'); box.replaceChildren();
-  const c = el('div', 'card'); c.append(el('h2', '', 'Sign in'), el('p', '', 'Open the Tel Spot bot in Telegram and send /player. It replies with a link that signs this browser in for 30 days.'));
+  const c = el('div', 'card'); c.append(el('h2', '', 'Sign in'), el('p', '', 'Open the Tel Spot bot in Telegram and send /player. It replies with a link that signs this browser in for 30 days. (Desktop app: press Ctrl+Shift+S and paste the link.)'));
   box.append(c);
 }
 

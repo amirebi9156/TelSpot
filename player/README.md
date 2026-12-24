@@ -5,11 +5,9 @@ A desktop music player for the songs in your Telegram music group (the one the T
 <p align="center"><img src="../docs/player.png" width="85%"><br><sub>Preview with sample data.</sub></p>
 
 ## Install (Windows)
-1. Open the repo's **Releases** page and download from **Tel Spot Player (Windows)** (built automatically by the *Build player (Windows)* action).
-2. Run `TelSpotPlayer-Setup-….exe` (installer) or `TelSpotPlayer-Portable-….exe` (no install).
-3. First start: get your own **API ID and hash** at <https://my.telegram.org> → *API development tools*, paste them, then sign in with your phone number and the code Telegram sends you. If Telegram is blocked where you are, open *Proxy* on the first screen (SOCKS5 or MTProxy).
-
-Windows SmartScreen may warn about an unsigned app: *More info → Run anyway*.
+1. Open the repo's **Releases** page and download from **Tel Spot Player (Windows)**: `TelSpotPlayer-Setup-….exe` (installer) or `TelSpotPlayer-Portable-….exe` (no install). Windows SmartScreen may warn about an unsigned app: *More info → Run anyway*.
+2. **Connect to your bot (recommended, no Telegram API key):** switch the web player on in the bot (see the main README: `PLAYER_PORT`, `PLAYER_URL`), send `/player` to the bot, right-click **Open the player → Copy link address**, paste it in the app. The app remembers the server (`Ctrl+Shift+S` changes it).
+3. *Advanced:* sign in with your own Telegram account instead (needs an API ID/hash from <https://my.telegram.org>, a proxy field is available if Telegram is blocked).
 
 ## Use
 - Pick a group (🗂 = group with topics). Each topic is a playlist. Click a song to play; the queue is that topic.
@@ -17,7 +15,7 @@ Windows SmartScreen may warn about an unsigned app: *More info → Run anyway*.
 - Songs are cached (up to ~2 GB) so replays are instant; *Settings* has *Clear cache* and *Sign out*.
 
 ## Notes
-- It only **reads** the group; it never sends or deletes anything.
+- Server mode shows what the bot knows (songs up to 20 MB). Account mode reads the group directly and has no size limit. Both only **read**; nothing is sent or deleted.
 - Your API keys and login session are stored encrypted by Windows (DPAPI) on your PC only.
 - Songs larger than a few hundred MB are not a problem (user accounts have no 20 MB limit like bots).
 
@@ -29,5 +27,3 @@ npm start                       # real app
 npm run dist                    # Windows installer (run on Windows, or use the GitHub Action)
 ```
 
-## No API key? Use the web player instead
-The bot can serve this same player in your browser (`/player`), see the main README. It needs no Telegram API key, but works only on the songs the bot knows and not above 20 MB.
