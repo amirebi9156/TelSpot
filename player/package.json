@@ -37,9 +37,12 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "TelSpotPlayer-Setup-${version}.${ext}"
     },
-    "artifactName": "TelSpotPlayer-${version}-${target}.${ext}",
-    "npmRebuild": false
+    "npmRebuild": false,
+    "portable": {
+      "artifactName": "TelSpotPlayer-Portable-${version}.${ext}"
+    }
   }
 }
