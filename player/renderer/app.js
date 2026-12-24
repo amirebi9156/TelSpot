@@ -1,0 +1,277 @@
+'use strict';
+/* Tel Spot Player: renderer. Talks to Telegram only through window.api (see preload.js / mock.js). */
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const audio = $('#audio');
+const S = { group: null, topic: null, topics: [], tracks: [], view: [], newest: true, filter: '', loading: false, done: false,
+            queue: [], order: [], pos: -1, playing: null, shuffle: false, repeat: 0, covers: new Map(), loadTok: 0 };
+const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), ms); }
+const label = (t) => t.title || t.name || 'Unknown';
+
+/* ---------------------------------------------------------------- login */
+async function boot() {
+  if (!window.api) { document.body.textContent = 'Open this with the desktop app.'; return; }
+  const st = await api.state();
+  if (!st.hasKeys || !st.loggedIn) return loginFlow(st);
+  startApp();
+}
+
+function loginFlow(st) {
+  const box = $('#login'); box.classList.remove('hidden'); $('#app').classList.add('hidden');
+  const card = (title, sub) => { box.replaceChildren(); const c = el('div', 'card'); c.append(el('h2', '', title), el('p', '', sub)); box.append(c); return c; };
+  const field = (c, lab, id, type = 'text', ph = '', val = '') => { c.append(el('label', '', lab)); const i = el('input'); i.id = id; i.type = type; i.placeholder = ph; i.value = val; c.append(i); return i; };
+  const btn = (c, text, fn, sec) => { const b = el('button', 'btn' + (sec ? ' sec' : ''), text); b.onclick = fn; c.append(b); return b; };
+  const err = (c) => { const e = el('div', 'err'); c.append(e); return (m) => { e.textContent = m || ''; }; };
+  const run = async (b, setErr, fn) => { b.disabled = true; setErr(''); try { await fn(); } catch (e) { setErr(String(e.message || e).replace(/^Error: /, '')); } b.disabled = false; };
+
+  const proxyBlock = (c) => {
+    const d = el('details'); d.append(el('summary', '', 'Proxy (if Telegram is blocked)'));
+    const p = st.proxy || {};
+    const type = el('select'); [['socks5', 'SOCKS5'], ['mtproxy', 'MTProxy']].forEach(([v, n]) => { const o = el('option', '', n); o.value = v; type.append(o); }); type.value = p.type || 'socks5';
+    const host = el('input'); host.placeholder = 'host'; host.value = p.host || '';
+    const port = el('input'); port.placeholder = 'port'; port.value = p.port || '';
+    const sec = el('input'); sec.placeholder = 'MTProxy secret (only for MTProxy)'; sec.value = p.secret || '';
+    const un = el('input'); un.placeholder = 'username (optional)'; un.value = p.username || '';
+    const pw = el('input'); pw.placeholder = 'password (optional)'; pw.type = 'password'; pw.value = p.password || '';
+    d.append(type, host, port, sec, un, pw); d.querySelectorAll('input,select').forEach((x) => { x.style.marginTop = '6px'; });
+    c.append(d);
+    return () => host.value.trim() ? { type: type.value, host: host.value.trim(), port: +port.value, secret: sec.value.trim(), username: un.value, password: pw.value } : null;
+  };
+
+  const stepKeys = () => {
+    const c = card('Connect to Telegram', 'One-time setup. Get your own API ID and hash at my.telegram.org → API development tools (free, takes a minute).');
+    const id = field(c, 'API ID', 'apiId', 'text', '12345678', st.apiId || ''); const hash = field(c, 'API hash', 'apiHash', 'password', '0123456789abcdef…', '');
+    const proxy = proxyBlock(c); const setErr = err(c);
+    const b = btn(c, 'Continue', () => run(b, setErr, async () => {
+      if (!/^\d+$/.test(id.value.trim()) || hash.value.trim().length < 10) throw new Error('Check the API ID (digits) and the hash.');
+      await api.saveKeys({ apiId: +id.value.trim(), apiHash: hash.value.trim(), proxy: proxy() }); stepPhone();
+    }));
+  };
+  const stepPhone = () => {
+    const c = card('Sign in', 'Use the Telegram account that is in your music group. A code arrives inside Telegram.');
+    const ph = field(c, 'Phone number', 'phone', 'tel', '+98 912 …'); const setErr = err(c);
+    const b = btn(c, 'Send code', () => run(b, setErr, async () => { await api.sendCode(ph.value.trim()); stepCode(); }));
+    btn(c, 'Back', stepKeys, true);
+  };
+  const stepCode = () => {
+    const c = card('Enter the code', 'Telegram sent a login code to your other Telegram app (or SMS).');
+    const cd = field(c, 'Code', 'code', 'text', '12345'); const setErr = err(c);
+    const b = btn(c, 'Sign in', () => run(b, setErr, async () => { const r = await api.signIn(cd.value.trim()); r.needPassword ? stepPass() : startApp(); }));
+  };
+  const stepPass = () => {
+    const c = card('Two-step password', 'This account has a cloud password.');
+    const pw = field(c, 'Password', 'pw', 'password'); const setErr = err(c);
+    const b = btn(c, 'Continue', () => run(b, setErr, async () => { await api.password(pw.value); startApp(); }));
+  };
+  st.hasKeys ? stepPhone() : stepKeys();
+}
+
+/* ---------------------------------------------------------------- app */
+async function startApp() {
+  $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#vol').value = LS.get('vol', 80); audio.volume = $('#vol').value / 100; paintRange($('#vol'));
+  let groups;
+  try { groups = await api.groups(); } catch (e) { toast('Could not load groups: ' + e.message, 6000); groups = []; }
+  const sel = $('#groupSel'); sel.replaceChildren();
+  groups.forEach((g) => { const o = el('option', '', (g.forum ? '🗂 ' : '👥 ') + g.title); o.value = g.id; sel.append(o); });
+  if (!groups.length) { showEmpty('No groups found. Join your music group with this account.'); return; }
+  const last = LS.get('group', null); sel.value = groups.find((g) => g.id === last) ? last : (groups.find((g) => g.forum) || groups[0]).id;
+  sel.onchange = () => openGroup(sel.value); openGroup(sel.value);
+}
+
+function showEmpty(msg) { $('#rows').replaceChildren(); const e = $('#empty'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
+
+async function openGroup(id) {
+  S.group = id; LS.set('group', id); $('#topics').replaceChildren(); S.topics = [];
+  let topics = [];
+  try { topics = await api.topics(id); } catch (e) { toast('Topics: ' + e.message, 6000); }
+  S.topics = topics; const nav = $('#topics');
+  topics.forEach((t) => {
+    const d = el('div', 'topic'); d.dataset.id = t.id;
+    const ic = el('div', 'ic', t.emoji || '🎵'); if (t.color != null) ic.style.background = '#' + (t.color >>> 0).toString(16).padStart(6, '0').slice(-6) + 'cc';
+    d.append(ic, el('div', 'nm', t.title)); d.onclick = () => openTopic(t.id); nav.append(d);
+  });
+  if (topics.length) { const last = LS.get('topic:' + id, null); openTopic(topics.find((t) => t.id === last) ? last : (topics.find((t) => t.id !== 1) || topics[0]).id); }
+  else showEmpty('Nothing here yet.');
+}
+
+async function openTopic(tid) {
+  S.topic = tid; LS.set('topic:' + S.group, tid);
+  document.querySelectorAll('.topic').forEach((d) => d.classList.toggle('sel', +d.dataset.id === +tid));
+  const t = S.topics.find((x) => x.id === tid) || {};
+  $('#heroTitle').textContent = t.title || ''; $('#heroTitle').dir = 'auto';
+  const hc = $('#heroCover'); hc.style.backgroundImage = ''; hc.textContent = t.emoji || '🎵';
+  $('#heroSub').textContent = 'Loading…'; $('#filter').value = ''; S.filter = ''; setHero(null);
+  S.tracks = []; S.done = false; const tok = ++S.loadTok; $('#main').scrollTop = 0;
+  renderRows(); showSkeleton();
+  await loadMore(tok); if (tok === S.loadTok) heroFromTracks();
+}
+
+function showSkeleton() { const r = $('#rows'); r.replaceChildren(); for (let i = 0; i < 8; i++) r.append(el('div', 'skel')); }
+
+async function loadMore(tok) {
+  if (S.loading || S.done) return; S.loading = true;
+  try {
+    const last = S.tracks.length ? S.tracks[S.tracks.length - 1].id : 0;
+    const page = await api.tracks({ chat: S.group, topic: S.topic, offsetId: last, limit: 100 });
+    if (tok !== S.loadTok) return;
+    S.tracks.push(...page); if (page.length < 100) S.done = true;
+  } catch (e) { toast('Could not load songs: ' + e.message, 6000); S.done = true; }
+  finally { S.loading = false; }
+  if (tok !== S.loadTok) return;
+  renderRows(); if (!S.done) loadMore(tok);
+}
+
+function computeView() {
+  let v = S.tracks.slice(); if (!S.newest) v.reverse();
+  const q = S.filter.trim().toLowerCase(); if (q) v = v.filter((t) => (label(t) + ' ' + (t.artist || '')).toLowerCase().includes(q));
+  S.view = v; return v;
+}
+
+function renderRows() {
+  const v = computeView(); const rows = $('#rows'); rows.replaceChildren();
+  const total = S.tracks.reduce((a, t) => a + (t.duration || 0), 0);
+  $('#heroSub').textContent = S.tracks.length ? `${S.tracks.length}${S.done ? '' : '+'} songs · ${Math.floor(total / 3600)} h ${Math.floor(total / 60) % 60} min` : (S.done ? 'No songs' : 'Loading…');
+  $('#btnSort').textContent = S.newest ? 'Newest first' : 'Oldest first';
+  showEmptyIf(v);
+  const frag = document.createDocumentFragment();
+  v.forEach((t, i) => frag.append(rowEl(t, i)));
+  rows.append(frag); markCurrent(); lazyCovers();
+}
+function showEmptyIf(v) { const e = $('#empty'); const msg = !v.length && S.done ? (S.filter ? 'No match.' : 'No songs in this topic yet.') : ''; e.textContent = msg; e.classList.toggle('hidden', !msg); }
+
+function rowEl(t, i) {
+  const r = el('div', 'row'); r.dataset.id = t.id; r.dataset.i = i;
+  const n = el('div', 'n'); n.append(el('span', '', String(i + 1)), eqEl());
+  const c = el('div', 'c', '♪'); c.dataset.cover = t.id;
+  const mid = el('div'); const tt = el('div', 't', label(t)); tt.dir = 'auto'; const aa = el('div', 'a', t.artist || ''); aa.dir = 'auto'; mid.append(tt, aa);
+  r.append(n, c, mid, el('div', 'd', fmt(t.duration)));
+  r.onclick = () => playList(S.view, i);
+  return r;
+}
+function eqEl() { const e = el('div', 'eq'); e.append(el('i'), el('i'), el('i')); return e; }
+
+/* covers load lazily and are cached by the main process */
+const io = new IntersectionObserver((ents) => ents.forEach((en) => { if (en.isIntersecting) { io.unobserve(en.target); loadCover(en.target); } }), { root: $('#main'), rootMargin: '300px' });
+function lazyCovers() { document.querySelectorAll('#rows .c').forEach((c) => io.observe(c)); }
+async function coverUrl(chat, id) {
+  const k = chat + ':' + id; if (S.covers.has(k)) return S.covers.get(k);
+  const p = api.cover({ chat, id }).then((u) => u || null).catch(() => null); S.covers.set(k, p); return p;
+}
+async function loadCover(node) { const u = await coverUrl(S.group, node.dataset.cover); if (u) { node.style.backgroundImage = `url("${u}")`; node.textContent = ''; } }
+
+/* hero colour comes from the first cover that exists */
+async function heroFromTracks() {
+  for (const t of S.tracks.slice(0, 12)) { const u = await coverUrl(S.group, t.id); if (u) { $('#heroCover').style.backgroundImage = `url("${u}")`; $('#heroCover').textContent = ''; setHero(u); return; } }
+}
+function setHero(url) {
+  if (!url) { document.documentElement.style.setProperty('--hero', '#2a3b4c'); return; }
+  const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    r = r / n * .62; g = g / n * .62; b = b / n * .62; document.documentElement.style.setProperty('--hero', `rgb(${r | 0},${g | 0},${b | 0})`); } catch {} }; im.src = url;
+}
+$('#main').addEventListener('scroll', () => { const m = $('#main'); if (!S.done && m.scrollTop + m.clientHeight > m.scrollHeight - 600) loadMore(S.loadTok); });
+
+/* ---------------------------------------------------------------- playback */
+function buildOrder(startIdx) {
+  const n = S.queue.length; S.order = [...Array(n).keys()];
+  if (S.shuffle) { for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [S.order[i], S.order[j]] = [S.order[j], S.order[i]]; }
+    if (startIdx != null) { const k = S.order.indexOf(startIdx); [S.order[0], S.order[k]] = [S.order[k], S.order[0]]; S.pos = 0; return; } }
+  S.pos = startIdx != null ? startIdx : 0;
+}
+function playList(list, idx) { S.queue = list.map((t) => ({ ...t, chat: S.group })); buildOrder(idx); playPos(S.pos); }
+
+let playTok = 0;
+async function playPos(pos) {
+  if (pos < 0 || pos >= S.order.length) return;
+  S.pos = pos; const t = S.queue[S.order[pos]]; S.playing = t; const tok = ++playTok;
+  paintNow(t); markCurrent(); $('#bPlay').textContent = '…';
+  let url;
+  try { url = await api.audio({ chat: t.chat, id: t.id }); } catch (e) { if (tok === playTok) { toast('Could not download: ' + e.message, 5000); $('#bPlay').textContent = '▶'; } return; }
+  if (tok !== playTok) return;
+  audio.src = url; try { await audio.play(); } catch (e) { toast('Cannot play this file.'); }
+  prefetch(pos + 1);
+}
+function prefetch(pos) { const i = S.order[pos]; if (i != null) { const t = S.queue[i]; api.audio({ chat: t.chat, id: t.id }).catch(() => {}); } }
+function next(auto) {
+  if (!S.queue.length) return;
+  if (auto && S.repeat === 2) { audio.currentTime = 0; audio.play(); return; }
+  if (S.pos + 1 < S.order.length) return playPos(S.pos + 1);
+  if (S.repeat === 1) { if (S.shuffle) buildOrder(null); return playPos(0); }
+  if (auto) { $('#bPlay').textContent = '▶'; markCurrent(); }
+}
+function prev() { if (audio.currentTime > 4) { audio.currentTime = 0; return; } if (S.pos > 0) playPos(S.pos - 1); }
+function toggle() { if (!S.playing) { if (S.view.length) playList(S.view, 0); return; } audio.paused ? audio.play() : audio.pause(); }
+
+async function paintNow(t) {
+  $('#npTitle').textContent = label(t); $('#npArtist').textContent = t.artist || '';
+  $('#fullTitle').textContent = label(t); $('#fullArtist').textContent = t.artist || '';
+  const u = await coverUrl(t.chat, t.id);
+  for (const id of ['#npCover', '#fullCover']) { const n = $(id); n.style.backgroundImage = u ? `url("${u}")` : ''; n.textContent = u ? '' : '♪'; }
+  $('#fullBg').style.backgroundImage = u ? `url("${u}")` : '';
+  document.title = `${label(t)} · ${t.artist || ''}`;
+  if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: label(t), artist: t.artist || '', album: 'Tel Spot', artwork: u ? [{ src: u, sizes: '320x320' }] : [] });
+}
+function markCurrent() {
+  const id = S.playing && S.playing.id; const playing = !audio.paused && S.playing;
+  document.querySelectorAll('#rows .row').forEach((r) => { const cur = id != null && +r.dataset.id === id && S.playing.chat === S.group; r.classList.toggle('cur', cur); r.classList.toggle('playing', cur && !!playing); });
+  renderQueue();
+}
+audio.onplay = () => { $('#bPlay').textContent = '⏸'; markCurrent(); setPos(); };
+audio.onpause = () => { $('#bPlay').textContent = '▶'; markCurrent(); setPos(); };
+audio.onended = () => next(true);
+audio.ontimeupdate = () => { if (!seeking) { $('#seek').value = audio.duration ? audio.currentTime / audio.duration * 1000 : 0; paintRange($('#seek')); } $('#tCur').textContent = fmt(audio.currentTime); };
+audio.onloadedmetadata = () => { $('#tDur').textContent = fmt(audio.duration); };
+audio.onerror = () => { if (audio.src) { toast('This file cannot be played.'); } };
+function setPos() { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
+if ('mediaSession' in navigator) { const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }; h('play', () => audio.play()); h('pause', () => audio.pause()); h('nexttrack', () => next(false)); h('previoustrack', prev); h('seekto', (d) => { audio.currentTime = d.seekTime; }); }
+
+function paintRange(r) { r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); }
+let seeking = false;
+$('#seek').oninput = (e) => { seeking = true; paintRange(e.target); $('#tCur').textContent = fmt(audio.duration * e.target.value / 1000); };
+$('#seek').onchange = (e) => { if (audio.duration) audio.currentTime = audio.duration * e.target.value / 1000; seeking = false; };
+$('#vol').oninput = (e) => { audio.volume = e.target.value / 100; paintRange(e.target); LS.set('vol', +e.target.value); };
+
+/* queue panel */
+function renderQueue() {
+  const q = $('#qRows'); if ($('#queue').classList.contains('hidden')) return; q.replaceChildren();
+  S.order.slice(S.pos).forEach((qi, k) => { const t = S.queue[qi]; const r = el('div', 'row' + (k === 0 ? ' cur' : '')); const c = el('div', 'c', '♪');
+    coverUrl(t.chat, t.id).then((u) => { if (u) { c.style.backgroundImage = `url("${u}")`; c.textContent = ''; } });
+    const m = el('div'); const a = el('div', 't', label(t)); a.dir = 'auto'; m.append(a, el('div', 'a', t.artist || '')); r.append(c, m); r.onclick = () => playPos(S.pos + k); q.append(r); });
+}
+
+/* ---------------------------------------------------------------- controls */
+$('#bPlay').onclick = toggle; $('#bNext').onclick = () => next(false); $('#bPrev').onclick = prev;
+$('#bShuffle').onclick = () => { S.shuffle = !S.shuffle; $('#bShuffle').classList.toggle('on', S.shuffle); if (S.queue.length) { const cur = S.order[S.pos]; buildOrder(cur); } };
+$('#btnShuffleAll').onclick = () => { S.shuffle = true; $('#bShuffle').classList.add('on'); if (S.view.length) playList(S.view, Math.floor(Math.random() * S.view.length)); };
+$('#bRepeat').onclick = () => { S.repeat = (S.repeat + 1) % 3; const b = $('#bRepeat'); b.classList.toggle('on', S.repeat > 0); b.textContent = S.repeat === 2 ? '⟳¹' : '⟲'; b.title = ['Repeat off', 'Repeat all', 'Repeat one'][S.repeat]; };
+$('#btnPlayAll').onclick = () => (S.playing && S.queue.length && S.queue[S.order[S.pos]] && S.group === S.queue[0].chat && !audio.paused ? audio.pause() : (audio.paused && S.playing && S.view.length && S.queue.length ? audio.play() : (S.view.length && playList(S.view, 0))));
+$('#btnSort').onclick = () => { S.newest = !S.newest; renderRows(); };
+$('#filter').oninput = (e) => { S.filter = e.target.value; renderRows(); };
+$('#bQueue').onclick = () => { $('#queue').classList.toggle('hidden'); renderQueue(); };
+$('#btnQClose').onclick = () => $('#queue').classList.add('hidden');
+$('#bFull').onclick = () => $('#full').classList.toggle('hidden'); $('#npCover').onclick = () => $('#full').classList.remove('hidden'); $('#btnFullClose').onclick = () => $('#full').classList.add('hidden');
+addEventListener('keydown', (e) => {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && e.code !== 'Escape') return;
+  if (e.code === 'Space') { e.preventDefault(); toggle(); }
+  else if (e.code === 'ArrowRight') e.ctrlKey ? next(false) : (audio.currentTime += 5);
+  else if (e.code === 'ArrowLeft') e.ctrlKey ? prev() : (audio.currentTime -= 5);
+  else if (e.code === 'Escape') $('#full').classList.add('hidden');
+});
+
+/* ---------------------------------------------------------------- settings */
+$('#btnSettings').onclick = async () => {
+  const m = $('#settings'); m.replaceChildren(); m.classList.remove('hidden');
+  const st = await api.state(); const c = el('div', 'card');
+  c.append(el('h2', '', 'Settings'), el('p', '', st.me ? `Signed in as ${st.me}` : ''));
+  const info = el('p', '', ''); api.cacheInfo().then((i) => { info.textContent = `Offline cache: ${(i.bytes / 1048576).toFixed(0)} MB (${i.files} songs)`; });
+  const clear = el('button', 'btn sec', 'Clear cache'); clear.onclick = async () => { await api.clearCache(); info.textContent = 'Offline cache: 0 MB'; toast('Cache cleared'); };
+  const out = el('button', 'btn sec', 'Sign out'); out.onclick = async () => { await api.logout(); location.reload(); };
+  const close = el('button', 'btn', 'Close'); close.onclick = () => m.classList.add('hidden');
+  c.append(info, clear, out, close); m.append(c); m.onclick = (e) => { if (e.target === m) m.classList.add('hidden'); };
+};
+
+if (new URLSearchParams(location.search).has('mock') && !window.api) { const s = document.createElement('script'); s.src = 'mock.js'; s.onload = boot; document.head.append(s); } else boot();

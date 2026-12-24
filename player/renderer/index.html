@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: file: blob:; media-src 'self' file: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Tel Spot Player</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="login" class="screen hidden"></div>
+
+<div id="app" class="hidden">
+  <aside id="side">
+    <div class="brand"><span class="logo">♪</span> Tel Spot</div>
+    <div class="group-pick"><select id="groupSel" title="Group"></select></div>
+    <nav id="topics"></nav>
+    <div class="side-foot">
+      <button id="btnSettings" class="ghost">⚙ Settings</button>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header id="hero">
+      <div class="hero-cover" id="heroCover"></div>
+      <div class="hero-text">
+        <div class="hero-kicker">Topic</div>
+        <h1 id="heroTitle">—</h1>
+        <div class="hero-sub" id="heroSub"></div>
+        <div class="hero-actions">
+          <button id="btnPlayAll" class="play-big" title="Play">▶</button>
+          <button id="btnShuffleAll" class="ghost round" title="Shuffle">⤮</button>
+          <input id="filter" type="search" placeholder="Search in this topic…">
+          <button id="btnSort" class="ghost" title="Order">Newest first</button>
+        </div>
+      </div>
+    </header>
+    <section id="list">
+      <div class="thead"><span>#</span><span></span><span>Title</span><span class="dur">⏱</span></div>
+      <div id="rows"></div>
+      <div id="empty" class="empty hidden"></div>
+    </section>
+  </main>
+
+  <aside id="queue" class="hidden">
+    <div class="q-head"><b>Queue</b><button id="btnQClose" class="ghost round">✕</button></div>
+    <div id="qRows"></div>
+  </aside>
+
+  <footer id="bar">
+    <div class="np">
+      <div class="np-cover" id="npCover"></div>
+      <div class="np-text"><div class="np-title" id="npTitle" dir="auto">Nothing playing</div><div class="np-artist" id="npArtist" dir="auto"></div></div>
+    </div>
+    <div class="ctl">
+      <div class="ctl-btns">
+        <button id="bShuffle" class="ghost round" title="Shuffle">⤮</button>
+        <button id="bPrev" class="ghost round" title="Previous">⏮</button>
+        <button id="bPlay" class="play" title="Play / Pause">▶</button>
+        <button id="bNext" class="ghost round" title="Next">⏭</button>
+        <button id="bRepeat" class="ghost round" title="Repeat">⟲</button>
+      </div>
+      <div class="seek"><span id="tCur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0"><span id="tDur">0:00</span></div>
+    </div>
+    <div class="extra">
+      <button id="bQueue" class="ghost round" title="Queue">☰</button>
+      <button id="bFull" class="ghost round" title="Now playing">⤢</button>
+      <span class="vol-ic">🔊</span><input id="vol" type="range" min="0" max="100" value="80">
+    </div>
+  </footer>
+
+  <div id="full" class="hidden">
+    <div class="full-bg" id="fullBg"></div>
+    <button id="btnFullClose" class="ghost round full-close" title="Close">⌄</button>
+    <div class="full-cover" id="fullCover"></div>
+    <div class="full-title" id="fullTitle" dir="auto"></div>
+    <div class="full-artist" id="fullArtist" dir="auto"></div>
+  </div>
+</div>
+
+<div id="settings" class="modal hidden"></div>
+<div id="toast" class="toast hidden"></div>
+<audio id="audio" preload="auto"></audio>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "name": "telspot-player",
+  "productName": "Tel Spot Player",
+  "version": "0.1.0",
+  "description": "A music player for the songs in your Telegram music group (works with the Tel Spot bot).",
+  "main": "main.js",
+  "author": "amirebi9156",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never"
+  },
+  "dependencies": {
+    "telegram": "^2.26.22"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.telspot.player",
+    "productName": "Tel Spot Player",
+    "files": [
+      "main.js",
+      "preload.js",
+      "tg.js",
+      "renderer/**/*",
+      "!renderer/mock.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "artifactName": "TelSpotPlayer-${version}-${target}.${ext}"
+  }
+}

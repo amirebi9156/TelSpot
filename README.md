@@ -25,6 +25,9 @@ Your music, in Telegram. A light self-hosted bot: Spotify playlists, new release
 </p>
 <p align="center"><sub>Illustrative previews of the bot's screens (menu, search, lyrics with Persian translation, a group with topics).</sub></p>
 
+## 🖥 Desktop player (Windows)
+Listen to your group's songs in a Spotify-style player: topics become playlists, with covers, queue, shuffle and media keys. See [`player/`](player/README.md).
+
 ## 🚀 Install (one line)
 
 ```bash
