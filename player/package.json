@@ -39,6 +39,7 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
     },
-    "artifactName": "TelSpotPlayer-${version}-${target}.${ext}"
+    "artifactName": "TelSpotPlayer-${version}-${target}.${ext}",
+    "npmRebuild": false
   }
 }
