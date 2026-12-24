@@ -5,7 +5,7 @@ A desktop music player for the songs in your Telegram music group (the one the T
 <p align="center"><img src="../docs/player.png" width="85%"><br><sub>Preview with sample data.</sub></p>
 
 ## Install (Windows)
-1. Open the repo's **Actions → Build player (Windows) → latest run** and download the artifact `TelSpotPlayer-windows` (or the file from **Releases** when a `player-v*` tag exists).
+1. Open the repo's **Releases** page and download from **Tel Spot Player (Windows)** (built automatically by the *Build player (Windows)* action).
 2. Run `TelSpotPlayer-Setup-….exe` (installer) or `TelSpotPlayer-Portable-….exe` (no install).
 3. First start: get your own **API ID and hash** at <https://my.telegram.org> → *API development tools*, paste them, then sign in with your phone number and the code Telegram sends you. If Telegram is blocked where you are, open *Proxy* on the first screen (SOCKS5 or MTProxy).
 
