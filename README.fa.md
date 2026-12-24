@@ -178,7 +178,7 @@ curl -fsSL -o /tmp/telspot-install.sh https://raw.githubusercontent.com/amirebi9
 ## پلیر وب (`/player`)
 یک پلیر شبیه اسپاتیفای تو مرورگر (کامپیوتر یا گوشی) برای آهنگ‌های **گروه‌های خودت**: تاپیک‌ها پلی‌لیست می‌شن، با کاور، صف، شافل و دکمه‌های مدیا. نیازی به API Key تلگرام نیست.
 
-۱. تو `/opt/telspot/.env` مقدار `PLAYER_PORT=8088` و `PLAYER_URL=http://IP_سرور:8088` رو بذار (پورت رو تو فایروال باز کن) و `sudo telspot restart` بزن.
+۱. تو `/opt/telspot/.env` مقدار `PLAYER_PORT=8088` و `PLAYER_URL=http://IP_سرور:8088` رو بذار (پورت رو تو فایروال باز کن) و `sudo systemctl restart telspot` بزن.
 ۲. تو ربات `/player` بفرست و **Open the player** رو بزن. لینک یک‌بار مصرفه و بعدش مرورگر ۳۰ روز لاگین می‌مونه (`/player logout` از همه‌جا خارجت می‌کنه).
 
 برای HTTPS یه دامنه + Caddy بذار:

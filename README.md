@@ -187,7 +187,7 @@ For personal use only. Keep the group private, and respect the terms of the serv
 ## Web music player (`/player`)
 A Spotify-style player in the browser (computer or phone) for the songs of **your own groups**: topics become playlists, with covers, queue, shuffle, media keys. No Telegram API key needed.
 
-1. In `/opt/telspot/.env` set `PLAYER_PORT=8088` and `PLAYER_URL=http://YOUR_SERVER_IP:8088` (open that port in the firewall), then `sudo telspot restart`.
+1. In `/opt/telspot/.env` set `PLAYER_PORT=8088` and `PLAYER_URL=http://YOUR_SERVER_IP:8088` (open that port in the firewall), then `sudo systemctl restart telspot`.
 2. In the bot send `/player` and press **Open the player**. The link works once; the browser then stays signed in for 30 days (`/player logout` signs out everywhere).
 
 For HTTPS use a domain and Caddy (`apt install caddy`), `/etc/caddy/Caddyfile`:
