@@ -1,7 +1,7 @@
 {
   "name": "telspot-player",
   "productName": "Tel Spot Player",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "A music player for the songs in your Telegram music group (works with the Tel Spot bot).",
   "main": "main.js",
   "author": "amirebi9156",

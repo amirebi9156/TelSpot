@@ -48,7 +48,7 @@ async function resetServer() { store.set({ ...store.get(), server: '', mode: '' 
 const fromBundled = (e) => String((e.senderFrame && e.senderFrame.url) || '').startsWith('file://');
 
 app.whenReady().then(() => {
-  session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
+  session.defaultSession.setPermissionRequestHandler((_w, p, cb) => cb(p === 'fullscreen'));
   tg = new TG(path.join(app.getPath('userData'), 'cache'), store);
   ipcMain.handle('desktop:getProxy', (e) => { if (!fromBundled(e)) throw new Error('not allowed'); return store.get().proxy || ''; });
   ipcMain.handle('desktop:connect', async (e, link, proxy) => {
