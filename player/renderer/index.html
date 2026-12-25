@@ -72,33 +72,41 @@
 
   <div id="full" class="hidden">
     <div class="full-bg" id="fullBg"></div>
+    <div class="full-waves"><i></i><i></i><i></i></div>
     <div class="full-top">
       <button id="btnFullClose" class="ghost round" title="Close (Esc)"><i data-i="down"></i></button>
       <div class="full-from" id="fullFrom"></div>
       <button id="bScreen" class="ghost round" title="Full screen (F)"><i data-i="expand"></i></button>
     </div>
     <div class="full-main">
-      <div class="full-cover" id="fullCover"></div>
-      <div class="full-info">
-        <div class="full-title" id="fullTitle" dir="auto"></div>
-        <div class="full-artist" id="fullArtist" dir="auto"></div>
-        <div class="full-seek"><span id="fCur">0:00</span><input id="fSeek" type="range" min="0" max="1000" value="0"><span id="fDur">0:00</span></div>
+      <div class="glass-card">
+        <span class="rim"></span>
+        <div class="fc-head">
+          <div class="full-cover" id="fullCover"></div>
+          <div class="fc-text">
+            <div class="full-title" id="fullTitle" dir="auto"></div>
+            <div class="full-artist" id="fullArtist" dir="auto"></div>
+          </div>
+        </div>
+        <div class="full-seek"><span id="fCur">0:00</span><span id="fDur">-0:00</span></div>
+        <input id="fSeek" class="fs" type="range" min="0" max="1000" value="0">
         <div class="full-btns">
-          <button id="fShuffle" class="ghost round" title="Shuffle"><i data-i="shuffle"></i></button>
+          <button id="fRepeat" class="ghost round" title="Repeat"><i data-i="repeat"></i></button>
           <button id="fPrev" class="ghost round big" title="Previous"><i data-i="prev"></i></button>
           <button id="fPlay" class="play" title="Play / Pause"><i data-i="play"></i></button>
           <button id="fNext" class="ghost round big" title="Next"><i data-i="next"></i></button>
-          <button id="fRepeat" class="ghost round" title="Repeat"><i data-i="repeat"></i></button>
+          <button id="fShuffle" class="ghost round" title="Shuffle"><i data-i="shuffle"></i></button>
         </div>
-        <div class="full-vol"><span class="vol-ic"><i data-i="vol"></i></span><input id="fVol" type="range" min="0" max="100" value="80"></div>
-        <div class="full-next" id="fullNext"></div>
+        <div class="full-vol"><span class="vol-ic"><i data-i="vol"></i></span><input id="fVol" class="fs thin" type="range" min="0" max="100" value="80"></div>
       </div>
+      <div class="full-next" id="fullNext"></div>
     </div>
   </div>
 </div>
 
 <div id="settings" class="modal hidden"></div>
 <div id="toast" class="toast hidden"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lg" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <audio id="audio" preload="auto"></audio>
 
 <script src="app.js"></script>

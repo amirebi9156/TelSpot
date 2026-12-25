@@ -267,8 +267,8 @@ function markCurrent() {
 audio.onplay = () => { setPlayIcon('⏸'); markCurrent(); setPos(); };
 audio.onpause = () => { setPlayIcon('▶'); markCurrent(); setPos(); };
 audio.onended = () => next(true);
-audio.ontimeupdate = () => { if (!seeking) { const v = audio.duration ? audio.currentTime / audio.duration * 1000 : 0; for (const id of ['#seek', '#fSeek']) { $(id).value = v; paintRange($(id)); } } $('#tCur').textContent = $('#fCur').textContent = fmt(audio.currentTime); };
-audio.onloadedmetadata = () => { $('#tDur').textContent = $('#fDur').textContent = fmt(audio.duration); };
+audio.ontimeupdate = () => { if (!seeking) { const v = audio.duration ? audio.currentTime / audio.duration * 1000 : 0; for (const id of ['#seek', '#fSeek']) { $(id).value = v; paintRange($(id)); } } $('#tCur').textContent = $('#fCur').textContent = fmt(audio.currentTime); if (audio.duration) $('#fDur').textContent = '-' + fmt(Math.max(0, audio.duration - audio.currentTime)); };
+audio.onloadedmetadata = () => { $('#tDur').textContent = fmt(audio.duration); $('#fDur').textContent = '-' + fmt(audio.duration); };
 audio.onerror = () => { if (audio.src) { toast('This file cannot be played.'); } };
 function setPos() { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
 if ('mediaSession' in navigator) { const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }; h('play', () => audio.play()); h('pause', () => audio.pause()); h('nexttrack', () => next(false)); h('previoustrack', prev); h('seekto', (d) => { audio.currentTime = d.seekTime; }); }
