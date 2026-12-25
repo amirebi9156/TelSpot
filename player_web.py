@@ -74,6 +74,45 @@ async def cmd_player(m: Message, command: CommandObject) -> None:
                    parse_mode="HTML", reply_markup=KB(inline_keyboard=[[B(text="▶️  Open the player", url=link)]]))
 
 
+def pending_scan() -> list[tuple[int, int]]:
+    """Messages whose file id or name we don't know yet."""
+    out = []
+    for chat in ws_ids():
+        for t in topics_of(chat):
+            for m, k in rows_of(chat, t["id"]):
+                if db.execute("SELECT 1 FROM player_files WHERE chat_id=? AND msg_id=?", (chat, m)).fetchone() and meta_of(k)[1]:
+                    continue
+                out.append((chat, m))
+    return list(dict.fromkeys(out))
+
+
+@router.message(F.chat.type == "private", Command("playerscan"))
+async def cmd_scan(m: Message, bot: Bot) -> None:
+    if not is_owner(m.from_user.id):
+        return
+    if not STORAGE_CHAT_ID:
+        return await m.answer("Set STORAGE_CHAT_ID in .env first: a private channel where the bot is admin. "
+                              "The scan forwards each song there (and deletes it), so nothing shows up in your chats.")
+    todo = pending_scan()
+    if not todo:
+        return await m.answer("✅ Nothing to scan: every song already has its name and file.")
+    st = await m.answer(f"🔎 Scanning {len(todo)} songs…")
+    done = bad = 0
+    for i, (chat, msg) in enumerate(todo, 1):
+        try:
+            await file_id_for(bot, chat, msg, m.from_user.id)
+            done += 1
+        except Exception:
+            bad += 1
+        await asyncio.sleep(0.35)
+        if i % 25 == 0:
+            try:
+                await st.edit_text(f"🔎 Scanning… {i}/{len(todo)}")
+            except Exception:
+                pass
+    await st.edit_text(f"✅ Scan done: {done} songs ready, {bad} skipped (deleted or not audio).")
+
+
 def current_uid(req: web.Request) -> int | None:
     return token_uid(req.cookies.get("tsp"), "session")
 
@@ -99,7 +138,13 @@ def unscope(chat: int, k: str) -> str:
 
 def meta_of(key: str) -> tuple[str, str, int]:
     r = db.execute("SELECT artist, title, duration FROM audio_meta WHERE key=?", (key,)).fetchone()
-    return (r[0] or "", r[1] or "", r[2] or 0) if r else ("", "", 0)
+    if r and r[1]:
+        return (r[0] or "", r[1] or "", r[2] or 0)
+    for tbl in ("picks", "releases"):
+        r2 = db.execute(f"SELECT artist, title FROM {tbl} WHERE key=? OR key LIKE ?", (key, "%|" + key)).fetchone()
+        if r2 and r2[1]:
+            return (r2[0] or "", r2[1] or "", 0)
+    return ("", "", 0)
 
 
 def topics_of(chat: int) -> list[dict]:
@@ -170,6 +215,14 @@ _locks: dict[str, asyncio.Lock] = {}
 COVER_SLOTS = asyncio.Semaphore(3)  # at most 3 Deezer lookups at once
 
 
+def learn_meta(key: str | None, a) -> None:
+    """Remember artist/title/duration read from an audio message (so the list shows real names)."""
+    if key and (a.title or a.file_name) and not meta_of(key)[1]:
+        title = a.title or (a.file_name or "").rsplit(".", 1)[0]
+        db.execute("INSERT OR REPLACE INTO audio_meta VALUES (?,?,?,?)", (key, a.performer or "", title, int(a.duration or 0)))
+        db.commit()
+
+
 async def file_id_for(bot: Bot, chat: int, msg: int, uid: int) -> tuple[str, str]:
     r = db.execute("SELECT file_id, mime FROM player_files WHERE chat_id=? AND msg_id=?", (chat, msg)).fetchone()
     if r:
@@ -189,6 +242,7 @@ async def file_id_for(bot: Bot, chat: int, msg: int, uid: int) -> tuple[str, str
         if not fw.audio:
             raise web.HTTPNotFound()
         fid = fw.audio.file_id
+        learn_meta(key, fw.audio)
     db.execute("INSERT OR REPLACE INTO player_files VALUES (?,?,?,?)", (chat, msg, fid, ""))
     db.commit()
     return fid, ""
@@ -222,9 +276,12 @@ async def audio_path(bot: Bot, chat: int, msg: int, uid: int) -> Path:
         f = await bot.get_file(fid)
         if f.file_size and f.file_size > 20 * 1024 * 1024:
             raise web.HTTPRequestEntityTooLarge(max_size=20 * 1024 * 1024, actual_size=f.file_size, text="Telegram bots can only serve files up to 20 MB")
-        ext = (f.file_path or "").rsplit(".", 1)[-1] or "mp3"
+        name = (f.file_path or "").rsplit("/", 1)[-1]
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else "mp3"
+        if not ext.isalnum() or len(ext) > 5:
+            ext = "mp3"
         dest = CACHE / "audio" / f"{base}.{ext}"
-        part = dest.with_suffix(dest.suffix + ".part")
+        part = dest.parent / (dest.name + ".part")
         await bot.download_file(f.file_path, destination=part)
         part.rename(dest)
         trim_cache()
@@ -252,7 +309,7 @@ async def cover_path(chat: int, msg: int) -> Path | None:
     try:
         async with aiohttp.ClientSession() as s, s.get(url, timeout=aiohttp.ClientTimeout(total=15)) as r:
             data = await r.read()
-        p.write_bytes(data if r.status == 200 else b"")
+        p.write_bytes(data if r.status == 200 and len(data) > 1500 else b"")  # tiny image = Deezer's blank placeholder
     except Exception as e:
         log.debug("cover fetch failed: %s", e)
         return None

@@ -372,6 +372,10 @@ async def send_audio_topic(bot: Bot, chat_id: int, key: str, name: str, color: i
             if song_key:
                 record_audio(chat_id, msg.message_id, song_key, kw.get("performer") or "", kw.get("title") or "",
                              kw.get("duration") or 0)
+            if getattr(msg, "audio", None):
+                db.execute("CREATE TABLE IF NOT EXISTS player_files (chat_id INTEGER, msg_id INTEGER, file_id TEXT, mime TEXT, PRIMARY KEY (chat_id, msg_id))")
+                db.execute("INSERT OR REPLACE INTO player_files VALUES (?,?,?,?)", (chat_id, msg.message_id, msg.audio.file_id, ""))
+                db.commit()
             return msg
         except TelegramBadRequest as e:
             if attempt == 1 and "thread" in str(e).lower():
