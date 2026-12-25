@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" alt="Tel Spot logo" width="150"></p>
+
 <p align="center"><img src="docs/banner.png" alt="Tel Spot" width="100%"></p>
 
 <p align="center">

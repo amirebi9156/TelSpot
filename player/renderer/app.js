@@ -48,7 +48,7 @@ function webLogin() {
 
 function loginFlow(st) {
   const box = $('#login'); box.classList.remove('hidden'); $('#app').classList.add('hidden');
-  const card = (title, sub) => { box.replaceChildren(); const c = el('div', 'card'); c.append(el('h2', '', title), el('p', '', sub)); box.append(c); return c; };
+  const card = (title, sub) => { box.replaceChildren(); const c = el('div', 'card'); const lg = el('img', 'card-logo'); lg.src = 'logo.png'; c.append(lg, el('h2', '', title), el('p', '', sub)); box.append(c); return c; };
   const field = (c, lab, id, type = 'text', ph = '', val = '') => { c.append(el('label', '', lab)); const i = el('input'); i.id = id; i.type = type; i.placeholder = ph; i.value = val; c.append(i); return i; };
   const btn = (c, text, fn, sec) => { const b = el('button', 'btn' + (sec ? ' sec' : ''), text); b.onclick = fn; c.append(b); return b; };
   const err = (c) => { const e = el('div', 'err'); c.append(e); return (m) => { e.textContent = m || ''; }; };
@@ -196,10 +196,16 @@ async function heroFromTracks() {
   for (const t of S.tracks.slice(0, 12)) { const u = await coverUrl(S.group, t.id); if (u) { $('#heroCover').style.backgroundImage = `url("${u}")`; $('#heroCover').textContent = ''; setHero(u); return; } }
 }
 function setHero(url) {
-  if (!url) { document.documentElement.style.setProperty('--hero', '#2a3b4c'); return; }
+  if (!url) { document.documentElement.style.setProperty('--hero', '#2a3b4c'); document.documentElement.style.setProperty('--tint', '38,120,220'); return; }
   const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16);
     const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-    r = r / n * .62; g = g / n * .62; b = b / n * .62; document.documentElement.style.setProperty('--hero', `rgb(${r | 0},${g | 0},${b | 0})`); } catch {} }; im.src = url;
+    r = r / n * .62; g = g / n * .62; b = b / n * .62; document.documentElement.style.setProperty('--hero', `rgb(${r | 0},${g | 0},${b | 0})`);
+    if (!S.playing) setTint(r / .62, g / .62, b / .62); } catch {} }; im.src = url;
+}
+function setTint(r, g, b) { const mx = Math.max(r, g, b, 1), k = Math.min(2.2, 200 / mx); document.documentElement.style.setProperty('--tint', `${Math.min(255, r * k) | 0},${Math.min(255, g * k) | 0},${Math.min(255, b * k) | 0}`); }
+function tintFrom(url) {
+  if (!url) return setTint(38, 120, 220);
+  const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } setTint(r / n, g / n, b / n); } catch {} }; im.src = url;
 }
 $('#main').addEventListener('scroll', () => { const m = $('#main'); if (!S.done && m.scrollTop + m.clientHeight > m.scrollHeight - 600) loadMore(S.loadTok); });
 
@@ -249,7 +255,7 @@ async function paintNow(t) {
   $('#fullTitle').textContent = label(t); $('#fullArtist').textContent = t.artist || '';
   const u = await coverUrl(t.chat, t.id);
   for (const id of ['#npCover', '#fullCover']) { const n = $(id); n.style.backgroundImage = u ? `url("${u}")` : ''; n.textContent = u ? '' : '♪'; }
-  $('#fullBg').style.backgroundImage = u ? `url("${u}")` : '';
+  $('#fullBg').style.backgroundImage = u ? `url("${u}")` : ''; tintFrom(u);
   document.title = `${label(t)} · ${t.artist || ''}`;
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: label(t), artist: t.artist || '', album: 'Tel Spot', artwork: u ? [{ src: u, sizes: '320x320' }] : [] });
 }
