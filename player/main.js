@@ -20,6 +20,10 @@ const page = (f, query) => path.join(__dirname, 'renderer', f) + (query || '');
 
 /* Two modes. "Server" (default): the window shows the web player of your own Tel Spot bot (no Telegram API key).
    "Local": the bundled UI talks to Telegram with your own account (needs an API key). */
+async function applyProxy() {
+  const p = (store.get().proxy || '').trim();
+  await session.defaultSession.setProxy(p ? { proxyRules: p, proxyBypassRules: '<local>' } : { mode: 'system' });
+}
 function start() {
   const c = store.get();
   if (c.mode === 'local') return win.loadFile(page('index.html'));
@@ -46,8 +50,12 @@ const fromBundled = (e) => String((e.senderFrame && e.senderFrame.url) || '').st
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   tg = new TG(path.join(app.getPath('userData'), 'cache'), store);
-  ipcMain.handle('desktop:connect', async (e, link) => {
+  ipcMain.handle('desktop:getProxy', (e) => { if (!fromBundled(e)) throw new Error('not allowed'); return store.get().proxy || ''; });
+  ipcMain.handle('desktop:connect', async (e, link, proxy) => {
     if (!fromBundled(e)) throw new Error('not allowed');
+    proxy = String(proxy || '').trim();
+    if (proxy && !/^(socks5h?|socks4|https?):\/\/[^\s\/]+:\d{1,5}$/i.test(proxy)) throw new Error('Proxy must look like socks5://127.0.0.1:10808 or http://127.0.0.1:10809');
+    store.set({ ...store.get(), proxy }); await applyProxy();
     let u; try { u = new URL(String(link).trim()); } catch { throw new Error('That is not a link. Paste the whole address.'); }
     if (!/^https?:$/.test(u.protocol) || !u.searchParams.get('t')) throw new Error('This is not a player link. Send /player to the bot and copy the "Open the player" link.');
     store.set({ ...store.get(), server: u.origin, mode: 'server' });
@@ -59,7 +67,7 @@ app.whenReady().then(() => {
   h('state', () => tg.state()); h('saveKeys', (a) => tg.saveKeys(a)); h('sendCode', (p) => tg.sendCode(p)); h('signIn', (c) => tg.signIn(c)); h('password', (p) => tg.password(p));
   h('logout', () => tg.logout()); h('groups', () => tg.groups()); h('topics', (c) => tg.topics(c)); h('tracks', (a) => tg.tracks(a));
   h('cover', (a) => tg.cover(a)); h('audio', (a) => tg.audio(a)); h('cacheInfo', () => tg.cacheInfo()); h('clearCache', () => tg.clearCache());
-  createWindow();
+  applyProxy().finally(createWindow);
 });
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 app.on('window-all-closed', () => app.quit());

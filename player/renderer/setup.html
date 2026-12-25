@@ -9,6 +9,9 @@
   <label>Link from the bot</label>
   <input id="link" type="text" placeholder="http://your-server:8088/login?t=…" spellcheck="false">
   <div class="err" id="err"></div>
+  <details id="pxd"><summary>Proxy / VPN (use this if it says "Cannot reach the server")</summary>
+    <input id="proxy" type="text" placeholder="socks5://127.0.0.1:10808" spellcheck="false" style="margin-top:8px">
+    <p class="hint" style="margin:6px 0 0;font-size:12px;opacity:.7">The address of the proxy your VPN app opens on this computer (v2rayN: socks5://127.0.0.1:10808, Nekoray: 2080, Clash: 7890). Leave empty to use the Windows settings.</p></details>
   <button class="btn" id="go">Connect</button>
   <details><summary>Advanced: sign in with my own Telegram API key</summary>
     <p style="margin-top:10px">Connects straight to Telegram with your account (needs an API ID/hash from my.telegram.org).</p>
