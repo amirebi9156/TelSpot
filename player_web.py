@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import re
 import secrets
 import time
 from pathlib import Path
@@ -288,6 +289,55 @@ async def audio_path(bot: Bot, chat: int, msg: int, uid: int) -> Path:
         return dest
 
 
+def _clean(t: str) -> str:
+    t = re.sub(r"[\(\[][^\)\]]*(feat|ft\.|official|video|audio|lyric|remaster|version|prod)[^\)\]]*[\)\]]", " ", t, flags=re.I)
+    t = re.sub(r"\b(official|music video|lyrics?|audio|video|hd|4k)\b", " ", t, flags=re.I)
+    return re.sub(r"\s+", " ", re.sub(r"[\"“”!]", " ", t.split(" - ")[0] if t.count(" - ") == 1 and len(t.split(" - ")[0]) > 3 else t)).strip()
+
+
+async def _image(url: str) -> bytes | None:
+    try:
+        async with aiohttp.ClientSession() as s, s.get(url, timeout=aiohttp.ClientTimeout(total=15), headers=music.HEADERS) as r:
+            data = await r.read()
+        return data if r.status == 200 and len(data) > 1500 else None  # tiny image = a blank placeholder
+    except Exception as e:
+        log.debug("cover fetch failed: %s", e)
+        return None
+
+
+async def _find_cover(key: str, artist: str, title: str) -> bytes | None:
+    """Several sources in turn: Spotify (for Spotify songs), Deezer exact, Deezer loose, iTunes."""
+    if key.startswith("sp:") and re.fullmatch(r"[A-Za-z0-9]{22}", key[3:]):
+        try:
+            async with aiohttp.ClientSession() as s, s.get("https://open.spotify.com/oembed", params={"url": f"spotify:track:{key[3:]}"},
+                                                         timeout=aiohttp.ClientTimeout(total=12), headers=music.HEADERS) as r:
+                u = (await r.json(content_type=None)).get("thumbnail_url") if r.status == 200 else None
+            if u and (img := await _image(u)):
+                return img
+        except Exception:
+            pass
+    ct, ca = _clean(title), _clean(artist)
+    for q in ([f'artist:"{artist}" track:"{title}"'] if artist else []) + [f"{ca} {ct}".strip(), ct]:
+        d = await music._get("/search", {"q": q, "limit": 3})
+        for it in (d or {}).get("data", []):
+            al = it.get("album") or {}
+            u = al.get("cover_big") or al.get("cover_medium") or al.get("cover")
+            if u and (img := await _image(u)):
+                return img
+    try:
+        async with aiohttp.ClientSession() as s, s.get("https://itunes.apple.com/search", params={"term": f"{ca} {ct}".strip(), "entity": "song", "limit": 1},
+                                                     timeout=aiohttp.ClientTimeout(total=12)) as r:
+            res = (await r.json(content_type=None)).get("results") if r.status == 200 else None
+        if res and res[0].get("artworkUrl100"):
+            return await _image(res[0]["artworkUrl100"].replace("100x100bb", "400x400bb"))
+    except Exception:
+        pass
+    return None
+
+
+MISS_TTL = 6 * 3600
+
+
 async def cover_path(chat: int, msg: int) -> Path | None:
     key = key_of_msg(chat, msg)
     if not key:
@@ -297,23 +347,13 @@ async def cover_path(chat: int, msg: int) -> Path | None:
         return None
     p = CACHE / "covers" / (hashlib.sha1(f"{artist}|{title}".lower().encode()).hexdigest()[:20] + ".jpg")
     if p.exists():
-        return p if p.stat().st_size else None
-    url = None
-    d = await music._get("/search", {"q": f'artist:"{artist}" track:"{title}"' if artist else title, "limit": 1})
-    if d and d.get("data"):
-        al = d["data"][0].get("album") or {}
-        url = al.get("cover_medium") or al.get("cover")
-    if not url:
-        p.write_bytes(b"")
-        return None
-    try:
-        async with aiohttp.ClientSession() as s, s.get(url, timeout=aiohttp.ClientTimeout(total=15)) as r:
-            data = await r.read()
-        p.write_bytes(data if r.status == 200 and len(data) > 1500 else b"")  # tiny image = Deezer's blank placeholder
-    except Exception as e:
-        log.debug("cover fetch failed: %s", e)
-        return None
-    return p if p.stat().st_size else None
+        if p.stat().st_size:
+            return p
+        if time.time() - p.stat().st_mtime < MISS_TTL:
+            return None  # looked for recently, nothing found
+    data = await _find_cover(key, artist, title)
+    p.write_bytes(data or b"")
+    return p if data else None
 
 
 # ------------------------------------------------------------------ http
