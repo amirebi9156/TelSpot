@@ -56,6 +56,7 @@ function loginFlow(st) {
       if (!/^\d+$/.test(id.value.trim()) || hash.value.trim().length < 10) throw new Error('Check the API ID (digits) and the hash.');
       await api.saveKeys({ apiId: +id.value.trim(), apiHash: hash.value.trim(), proxy: proxy() }); stepPhone();
     }));
+    if (window.desktop) btn(c, '← Use my bot instead (no API key)', () => window.desktop.reset(), true);
   };
   const stepPhone = () => {
     const c = card('Sign in', 'Use the Telegram account that is in your music group. A code arrives inside Telegram.');
