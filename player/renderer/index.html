@@ -79,27 +79,25 @@
       <button id="bScreen" class="ghost round" title="Full screen (F)"><i data-i="expand"></i></button>
     </div>
     <div class="full-main">
-      <div class="glass-card">
-        <span class="rim"></span>
-        <div class="fc-head">
-          <div class="full-cover" id="fullCover"></div>
-          <div class="fc-text">
-            <div class="full-title" id="fullTitle" dir="auto"></div>
-            <div class="full-artist" id="fullArtist" dir="auto"></div>
+      <div class="full-cover" id="fullCover"></div>
+      <div class="full-side">
+        <div class="full-title" id="fullTitle" dir="auto"></div>
+        <div class="full-artist" id="fullArtist" dir="auto"></div>
+        <div class="glass-card">
+          <span class="rim"></span>
+          <div class="full-seek"><span id="fCur">0:00</span><span id="fDur">-0:00</span></div>
+          <input id="fSeek" class="fs" type="range" min="0" max="1000" value="0">
+          <div class="full-btns">
+            <button id="fRepeat" class="ghost round" title="Repeat"><i data-i="repeat"></i></button>
+            <button id="fPrev" class="ghost round big" title="Previous"><i data-i="prev"></i></button>
+            <button id="fPlay" class="play" title="Play / Pause"><i data-i="play"></i></button>
+            <button id="fNext" class="ghost round big" title="Next"><i data-i="next"></i></button>
+            <button id="fShuffle" class="ghost round" title="Shuffle"><i data-i="shuffle"></i></button>
           </div>
+          <div class="full-vol"><span class="vol-ic"><i data-i="vol"></i></span><input id="fVol" class="fs thin" type="range" min="0" max="100" value="80"></div>
         </div>
-        <div class="full-seek"><span id="fCur">0:00</span><span id="fDur">-0:00</span></div>
-        <input id="fSeek" class="fs" type="range" min="0" max="1000" value="0">
-        <div class="full-btns">
-          <button id="fRepeat" class="ghost round" title="Repeat"><i data-i="repeat"></i></button>
-          <button id="fPrev" class="ghost round big" title="Previous"><i data-i="prev"></i></button>
-          <button id="fPlay" class="play" title="Play / Pause"><i data-i="play"></i></button>
-          <button id="fNext" class="ghost round big" title="Next"><i data-i="next"></i></button>
-          <button id="fShuffle" class="ghost round" title="Shuffle"><i data-i="shuffle"></i></button>
-        </div>
-        <div class="full-vol"><span class="vol-ic"><i data-i="vol"></i></span><input id="fVol" class="fs thin" type="range" min="0" max="100" value="80"></div>
+        <div class="full-next" id="fullNext"></div>
       </div>
-      <div class="full-next" id="fullNext"></div>
     </div>
   </div>
 </div>
