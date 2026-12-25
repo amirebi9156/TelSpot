@@ -1,4 +1,24 @@
 'use strict';
+/* icons: inline SVG (the system emoji font drew coloured boxes for ⏮ ⏭ ⏸) */
+const ICON = {
+  play: ['f', '<path d="M8 5.2v13.6a1 1 0 0 0 1.5.86l11-6.8a1 1 0 0 0 0-1.72l-11-6.8A1 1 0 0 0 8 5.2z"/>'],
+  pause: ['f', '<rect x="6" y="4.5" width="4.2" height="15" rx="1.3"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.3"/>'],
+  prev: ['f', '<rect x="5" y="5" width="2.4" height="14" rx="1.2"/><path d="M19 6.1v11.8a.9.9 0 0 1-1.4.74l-8.6-5.9a.9.9 0 0 1 0-1.48l8.6-5.9A.9.9 0 0 1 19 6.1z"/>'],
+  next: ['f', '<rect x="16.6" y="5" width="2.4" height="14" rx="1.2"/><path d="M5 6.1v11.8a.9.9 0 0 0 1.4.74l8.6-5.9a.9.9 0 0 0 0-1.48l-8.6-5.9A.9.9 0 0 0 5 6.1z"/>'],
+  shuffle: ['s', '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>'],
+  repeat: ['s', '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>'],
+  repeat1: ['s', '<path d="m17 2 4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><path d="M11.2 10.2 12.6 9.4v5.6" stroke-width="1.7"/>'],
+  queue: ['s', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  expand: ['s', '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'],
+  compress: ['s', '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'],
+  down: ['s', '<path d="m6 9 6 6 6-6"/>'],
+  close: ['s', '<path d="M6 6l12 12M18 6 6 18"/>'],
+  vol: ['s', '<path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'],
+};
+const svg = (n) => { const [k, d] = ICON[n]; return `<svg viewBox="0 0 24 24" class="ic ic-${n}" ${k === 'f' ? 'fill="currentColor"' : 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'} aria-hidden="true">${d}</svg>`; };
+const setIcon = (node, n) => { node.innerHTML = svg(n); node.dataset.i = n; };
+document.querySelectorAll('[data-i]').forEach((n) => setIcon(n, n.dataset.i));
+
 /* Tel Spot Player: renderer. Talks to Telegram only through window.api (see preload.js / mock.js). */
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -214,10 +234,10 @@ function next(auto) {
 function prev() { if (audio.currentTime > 4) { audio.currentTime = 0; return; } if (S.pos > 0) playPos(S.pos - 1); }
 function toggle() { if (!S.playing) { if (S.view.length) playList(S.view, 0); return; } audio.paused ? audio.play() : audio.pause(); }
 
-function setPlayIcon(x) { $('#bPlay').textContent = x; $('#fPlay').textContent = x; }
+function setPlayIcon(x) { const n = x === '⏸' ? 'pause' : 'play'; for (const id of ['#bPlay', '#fPlay', '#btnPlayAll']) { const b = $(id); if (b) setIcon(b, n); } }
 function syncModes() {
   for (const [id, on] of [['#bShuffle', S.shuffle], ['#fShuffle', S.shuffle]]) $(id).classList.toggle('on', on);
-  for (const id of ['#bRepeat', '#fRepeat']) { const b = $(id); b.classList.toggle('on', S.repeat > 0); b.textContent = S.repeat === 2 ? '⟳¹' : '⟲'; b.title = ['Repeat off', 'Repeat all', 'Repeat one'][S.repeat]; }
+  for (const id of ['#bRepeat', '#fRepeat']) { const b = $(id); b.classList.toggle('on', S.repeat > 0); setIcon(b, S.repeat === 2 ? 'repeat1' : 'repeat'); b.title = ['Repeat off', 'Repeat all', 'Repeat one'][S.repeat]; }
 }
 function paintNext() {
   const n = S.queue[S.order[S.pos + 1]]; const box = $('#fullNext'); box.replaceChildren();
@@ -283,7 +303,7 @@ $('#npCover').onclick = () => { openFull(true); screen(true); };
 $('#btnFullClose').onclick = () => openFull(false);
 $('#bScreen').onclick = () => screen(!document.fullscreenElement);
 $('#fullCover').ondblclick = () => screen(!document.fullscreenElement);
-document.addEventListener('fullscreenchange', () => { $('#bScreen').textContent = document.fullscreenElement ? '⛶' : '⛶'; $('#bScreen').title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)'; });
+document.addEventListener('fullscreenchange', () => { setIcon($('#bScreen'), document.fullscreenElement ? 'compress' : 'expand'); $('#bScreen').title = document.fullscreenElement ? 'Exit full screen (F)' : 'Full screen (F)'; });
 addEventListener('keydown', (e) => {
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && e.code !== 'Escape') return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
