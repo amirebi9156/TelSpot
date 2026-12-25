@@ -15,6 +15,7 @@
   <aside id="side">
     <div class="brand"><img class="mark" src="mark.png" alt=""><span>Tel<b>spot</b></span></div>
     <div class="group-pick"><select id="groupSel" title="Group"></select></div>
+    <div class="side-search"><i data-i="search"></i><input id="topicSearch" type="search" placeholder="Search playlists…" spellcheck="false"></div>
     <nav id="topics"></nav>
     <div class="side-foot">
       <button id="btnSettings" class="ghost">⚙ Settings</button>
@@ -37,11 +38,28 @@
       </div>
     </header>
     <section id="list">
+      <h2 class="sec-title">Tracks</h2>
       <div class="thead"><span>#</span><span></span><span>Title</span><span class="dur">⏱</span></div>
       <div id="rows"></div>
       <div id="empty" class="empty hidden"></div>
     </section>
   </main>
+
+  <aside id="rpanel">
+    <div class="rp-label">Now playing</div>
+    <div class="rp-cover" id="rpCover">♪</div>
+    <div class="rp-title" id="rpTitle" dir="auto">Nothing playing</div>
+    <div class="rp-artist" id="rpArtist" dir="auto"></div>
+    <div class="rp-card rp-info" id="rpInfo">
+      <div class="rp-badge"><span class="chk">✓</span> <span id="rpGroup">Playlist</span></div>
+      <div class="rp-big" id="rpTopic" dir="auto"></div>
+      <div class="rp-sub" id="rpCount"></div>
+    </div>
+    <div class="rp-card rp-next">
+      <div class="rp-nh"><span>Next in queue</span><a id="rpOpenQ">Open queue</a></div>
+      <div class="rp-nrow"><div class="c" id="rpNCover">♪</div><div class="rp-nt"><div class="t" id="rpNTitle" dir="auto">—</div><div class="a" id="rpNArtist"></div></div></div>
+    </div>
+  </aside>
 
   <aside id="queue" class="hidden">
     <div class="q-head"><b>Queue</b><button id="btnQClose" class="ghost round"><i data-i="close"></i></button></div>

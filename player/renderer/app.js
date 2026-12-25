@@ -11,6 +11,7 @@ const ICON = {
   queue: ['s', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   expand: ['s', '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'],
   compress: ['s', '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'],
+  search: ['s', '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'],
   down: ['s', '<path d="m6 9 6 6 6-6"/>'],
   close: ['s', '<path d="M6 6l12 12M18 6 6 18"/>'],
   vol: ['s', '<path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'],
@@ -112,23 +113,33 @@ async function startApp() {
 
 function showEmpty(msg) { $('#rows').replaceChildren(); const e = $('#empty'); e.textContent = msg; e.classList.toggle('hidden', !msg); }
 
+function renderTopics() {
+  const nav = $('#topics'); nav.replaceChildren(); const q = ($('#topicSearch').value || '').trim().toLowerCase();
+  const list = S.topics.filter((t) => !q || String(t.title).toLowerCase().includes(q));
+  const isSpecial = (t) => typeof t.id === 'string' && (t.id === 'fav' || t.id === 'picks' || t.id === 'rel' || t.id.startsWith('c:'));
+  const groups = typeof (S.topics[0] || {}).id === 'string' ? [['Collections', list.filter(isSpecial)], ['Playlists', list.filter((t) => !isSpecial(t))]] : [['Topics', list]];
+  for (const [name, items] of groups) {
+    if (!items.length) continue; nav.append(el('div', 'side-h', name));
+    items.forEach((t) => {
+      const d = el('div', 'topic' + (t.id === S.topic ? ' sel' : '')); d.dataset.id = t.id;
+      const ic = el('div', 'ic', t.emoji || '🎵'); if (t.color != null) ic.style.background = '#' + (t.color >>> 0).toString(16).padStart(6, '0').slice(-6) + 'cc';
+      d.append(ic, el('div', 'nm', t.title)); d.onclick = () => openTopic(t.id); nav.append(d);
+    });
+  }
+}
+$('#topicSearch').oninput = renderTopics;
 async function openGroup(id) {
   S.group = id; LS.set('group', id); $('#topics').replaceChildren(); S.topics = [];
   let topics = [];
   try { topics = await api.topics(id); } catch (e) { toast('Topics: ' + e.message, 6000); }
-  S.topics = topics; const nav = $('#topics');
-  topics.forEach((t) => {
-    const d = el('div', 'topic'); d.dataset.id = t.id;
-    const ic = el('div', 'ic', t.emoji || '🎵'); if (t.color != null) ic.style.background = '#' + (t.color >>> 0).toString(16).padStart(6, '0').slice(-6) + 'cc';
-    d.append(ic, el('div', 'nm', t.title)); d.onclick = () => openTopic(t.id); nav.append(d);
-  });
+  S.topics = topics; renderTopics();
   if (topics.length) { const last = LS.get('topic:' + id, null); openTopic(topics.find((t) => t.id === last) ? last : (topics.find((t) => t.id !== 1) || topics[0]).id); }
   else showEmpty('Nothing here yet.');
 }
 
 async function openTopic(tid) {
   S.topic = tid; LS.set('topic:' + S.group, tid);
-  document.querySelectorAll('.topic').forEach((d) => d.classList.toggle('sel', +d.dataset.id === +tid));
+  document.querySelectorAll('.topic').forEach((d) => d.classList.toggle('sel', d.dataset.id === String(tid)));
   const t = S.topics.find((x) => x.id === tid) || {};
   $('#heroTitle').textContent = t.title || ''; $('#heroTitle').dir = 'auto';
   const hc = $('#heroCover'); hc.style.backgroundImage = ''; hc.textContent = t.emoji || '🎵';
@@ -245,12 +256,22 @@ function syncModes() {
   for (const [id, on] of [['#bShuffle', S.shuffle], ['#fShuffle', S.shuffle]]) $(id).classList.toggle('on', on);
   for (const id of ['#bRepeat', '#fRepeat']) { const b = $(id); b.classList.toggle('on', S.repeat > 0); setIcon(b, S.repeat === 2 ? 'repeat1' : 'repeat'); b.title = ['Repeat off', 'Repeat all', 'Repeat one'][S.repeat]; }
 }
+function paintPanel(t) {
+  $('#rpTitle').textContent = label(t); $('#rpArtist').textContent = t.artist || '';
+  $('#rpTopic').textContent = $('#heroTitle').textContent; $('#rpCount').textContent = $('#heroSub').textContent;
+  coverUrl(t.chat, t.id).then((u) => { const c = $('#rpCover'); c.style.backgroundImage = u ? `url("${u}")` : ''; c.textContent = u ? '' : '♪'; $('#rpInfo').style.setProperty('--rpbg', u ? `url("${u}")` : 'none'); });
+}
 function paintNext() {
+  const n = S.queue[S.order[S.pos + 1]]; $('#rpNTitle').textContent = n ? label(n) : '—'; $('#rpNArtist').textContent = n ? (n.artist || '') : '';
+  const nc = $('#rpNCover'); nc.style.backgroundImage = ''; nc.textContent = '♪'; if (n) coverUrl(n.chat, n.id).then((u) => { if (u) { nc.style.backgroundImage = `url("${u}")`; nc.textContent = ''; } });
+  paintNextFull();
+}
+function paintNextFull() {
   const n = S.queue[S.order[S.pos + 1]]; const box = $('#fullNext'); box.replaceChildren();
   if (n) { box.append('Up next · ', Object.assign(document.createElement('b'), { textContent: label(n) }), ' — ' + (n.artist || '')); }
 }
 async function paintNow(t) {
-  paintNext(); $('#fullFrom').textContent = 'Now playing';
+  paintNext(); paintPanel(t); $('#fullFrom').textContent = 'Now playing';
   $('#npTitle').textContent = label(t); $('#npArtist').textContent = t.artist || '';
   $('#fullTitle').textContent = label(t); $('#fullArtist').textContent = t.artist || '';
   const u = await coverUrl(t.chat, t.id);
@@ -297,6 +318,7 @@ $('#bRepeat').onclick = $('#fRepeat').onclick = () => { S.repeat = (S.repeat + 1
 $('#btnPlayAll').onclick = () => (S.playing && S.queue.length && S.queue[S.order[S.pos]] && S.group === S.queue[0].chat && !audio.paused ? audio.pause() : (audio.paused && S.playing && S.view.length && S.queue.length ? audio.play() : (S.view.length && playList(S.view, 0))));
 $('#btnSort').onclick = () => { S.newest = !S.newest; renderRows(); };
 $('#filter').oninput = (e) => { S.filter = e.target.value; renderRows(); };
+$('#rpOpenQ').onclick = () => { $('#queue').classList.remove('hidden'); renderQueue(); };
 $('#bQueue').onclick = () => { $('#queue').classList.toggle('hidden'); renderQueue(); };
 $('#btnQClose').onclick = () => $('#queue').classList.add('hidden');
 const fullOpen = () => !$('#full').classList.contains('hidden');
