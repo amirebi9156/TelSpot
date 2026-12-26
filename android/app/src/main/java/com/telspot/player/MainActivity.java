@@ -69,6 +69,16 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> web.loadUrl(link));
             } catch (Exception e) { runOnUiThread(() -> web.loadUrl("file:///android_asset/setup.html?err=1")); }
         }
+        @JavascriptInterface public void immersive(boolean on) {
+            runOnUiThread(() -> {
+                View d = getWindow().getDecorView();
+                if (on) {
+                    if (Build.VERSION.SDK_INT >= 28) getWindow().getAttributes().layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                    d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+                } else d.setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+            });
+        }
         @JavascriptInterface public void update(String title, String artist, boolean playing) {
             Intent i = new Intent(MainActivity.this, PlaybackService.class)
                 .putExtra("title", title).putExtra("artist", artist).putExtra("playing", playing);
@@ -77,6 +87,9 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        web.evaluateJavascript("window.tsBack?tsBack():false", v -> { if (!"true".equals(v)) backFallback(); });
+    }
+    void backFallback() {
         if (web.canGoBack() && !web.getUrl().equals(sp.getString("url", ""))) web.goBack(); else moveTaskToBack(true);
     }
     // deliberately NOT calling web.onPause(): the foreground service keeps audio alive in the background

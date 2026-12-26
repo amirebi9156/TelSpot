@@ -1,3 +1,4 @@
+@property --tr{syntax:'<number>';inherits:true;initial-value:38}@property --tg{syntax:'<number>';inherits:true;initial-value:120}@property --tb{syntax:'<number>';inherits:true;initial-value:220}
 :root{--bg:#0b0d10;--bg2:#12161b;--panel:#161b22;--line:#222a33;--text:#e8edf2;--mute:#8b97a4;--accent:#1ed760;--accent2:#2aabee;--hero:#2a3b4c;--r:12px}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -137,7 +138,7 @@ button.ghost.on::after{content:"";position:absolute;bottom:2px;left:50%;width:4p
 .play .ic-play,.play-big .ic-play{margin-left:0}
 
 /* ================= liquid glass ================= */
-:root{--tint:38,120,220;--glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.09);--edge:rgba(255,255,255,.14);--edge2:rgba(255,255,255,.04);--blur:blur(26px) saturate(170%)}
+:root{--tr:38;--tg:120;--tb:220;--tint:var(--tr),var(--tg),var(--tb);--glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.09);--edge:rgba(255,255,255,.14);--edge2:rgba(255,255,255,.04);--blur:blur(26px) saturate(170%)}
 body{background:#060912}
 /* living background: blue base + a glow that follows the cover of the playing song */
 #app::before,.screen::before{content:"";position:fixed;inset:-10%;z-index:-1;pointer-events:none;
@@ -480,4 +481,12 @@ button.ghost.hbtn.on{color:#ff4d6d}
   #full .full-btns *{filter:none!important;box-shadow:none!important;text-shadow:none!important}
   #full .full-btns .play::before,#full .full-btns .play::after{display:none}
   #full .full-cover{box-shadow:0 6px 24px rgba(0,0,0,.45)}
+}
+
+:root{transition:--tr 1.4s ease,--tg 1.4s ease,--tb 1.4s ease}
+@media (max-width:820px){
+  #full .full-bg{transition:opacity .8s}
+  #full{background:radial-gradient(120% 70% at 50% 0%,rgba(var(--tint),.55),transparent 70%),radial-gradient(100% 60% at 50% 100%,rgba(var(--tint),.35),transparent 70%),#07060d}
+  #full .full-main{background:linear-gradient(180deg,rgba(var(--tint),.46),rgba(var(--tint),.18) 55%,rgba(var(--tint),.1)),#101013!important;border-color:rgba(var(--tint),.35)}
+  .lite #full .full-main{background:linear-gradient(180deg,rgba(var(--tint),.4),rgba(var(--tint),.12)),#101013!important}
 }

@@ -215,13 +215,14 @@ async function heroFromTracks() {
   for (const t of S.tracks.slice(0, 12)) { const u = await coverUrl(S.group, t.id); if (u) { $('#heroCover').style.backgroundImage = `url("${u}")`; $('#heroCover').textContent = ''; setHero(u); return; } }
 }
 function setHero(url) {
-  if (!url) { document.documentElement.style.setProperty('--hero', '#2a3b4c'); document.documentElement.style.setProperty('--tint', '38,120,220'); return; }
+  if (!url) { document.documentElement.style.setProperty('--hero', '#2a3b4c'); setTintRGB(38,120,220); return; }
   const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16);
     const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
     r = r / n * .62; g = g / n * .62; b = b / n * .62; document.documentElement.style.setProperty('--hero', `rgb(${r | 0},${g | 0},${b | 0})`);
     if (!S.playing) setTint(r / .62, g / .62, b / .62); } catch {} }; im.src = url;
 }
-function setTint(r, g, b) { const mx = Math.max(r, g, b, 1), k = Math.min(2.2, 200 / mx); document.documentElement.style.setProperty('--tint', `${Math.min(255, r * k) | 0},${Math.min(255, g * k) | 0},${Math.min(255, b * k) | 0}`); }
+function setTintRGB(r, g, b) { const st = document.documentElement.style; st.setProperty('--tr', r); st.setProperty('--tg', g); st.setProperty('--tb', b); }
+function setTint(r, g, b) { const mx = Math.max(r, g, b, 1), k = Math.min(2.2, 200 / mx); setTintRGB(Math.min(255, r * k) | 0, Math.min(255, g * k) | 0, Math.min(255, b * k) | 0); }
 function tintFrom(url) {
   if (!url) return setTint(38, 120, 220);
   const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = c.height = 16; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 16, 16); const d = x.getImageData(0, 0, 16, 16).data; let r = 0, g = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; } setTint(r / n, g / n, b / n); } catch {} }; im.src = url;
@@ -305,6 +306,7 @@ audio.ontimeupdate = () => { if (!seeking) { const v = audio.duration ? audio.cu
 audio.onloadedmetadata = () => { $('#tDur').textContent = fmt(audio.duration); $('#fDur').textContent = '-' + fmt(audio.duration); };
 audio.onerror = () => { if (audio.src) { toast('This file cannot be played.'); } };
 function nativeSync() { try { if (window.TSNative && S.playing) TSNative.update(label(S.playing), S.playing.artist || '', !audio.paused); } catch {} }
+window.tsBack = () => { if (fullOpen()) { openFull(false); return true; } const q = $('#queue'); if (!q.classList.contains('hidden')) { q.classList.add('hidden'); return true; } const a = $('#app'); if (a.classList.contains('drawer')) { a.classList.remove('drawer'); return true; } return false; };
 window.tsCmd = (c) => { if (c === 'play') audio.play(); else if (c === 'pause') audio.pause(); else if (c === 'next') next(false); else if (c === 'prev') prev(); };
 function setPos() { nativeSync(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
 if ('mediaSession' in navigator) { const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }; h('play', () => audio.play()); h('pause', () => audio.pause()); h('nexttrack', () => next(false)); h('previoustrack', prev); h('seekto', (d) => { audio.currentTime = d.seekTime; }); }
@@ -338,9 +340,10 @@ $('#bQueue').onclick = () => { $('#queue').classList.toggle('hidden'); renderQue
 $('#btnQClose').onclick = () => $('#queue').classList.add('hidden');
 const fullOpen = () => !$('#full').classList.contains('hidden');
 async function screen(on) {
+  try { if (window.TSNative && TSNative.immersive) TSNative.immersive(!!on); } catch {}
   try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen(); else if (!on && document.fullscreenElement) await document.exitFullscreen(); } catch {}
 }
-function openFull(on) { $('#full').classList.toggle('hidden', !on); if (on) paintNext(); else screen(false); }
+function openFull(on) { $('#full').classList.toggle('hidden', !on); if (on) { paintNext(); if (window.TSNative) screen(true); } else screen(false); }
 $('#bFull').onclick = async () => { const o = !fullOpen(); openFull(o); if (o) screen(true); };
 $('#npCover').onclick = () => { openFull(true); screen(true); };
 $('#btnFullClose').onclick = () => openFull(false);
