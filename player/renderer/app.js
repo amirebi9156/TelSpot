@@ -306,7 +306,7 @@ audio.ontimeupdate = () => { if (!seeking) { const v = audio.duration ? audio.cu
 audio.onloadedmetadata = () => { $('#tDur').textContent = fmt(audio.duration); $('#fDur').textContent = '-' + fmt(audio.duration); };
 audio.onerror = () => { if (audio.src) { toast('This file cannot be played.'); } };
 function nativeSync() { try { if (window.TSNative && S.playing) TSNative.update(label(S.playing), S.playing.artist || '', !audio.paused); } catch {} }
-window.tsBack = () => { if (fullOpen()) { openFull(false); return true; } const q = $('#queue'); if (!q.classList.contains('hidden')) { q.classList.add('hidden'); return true; } const a = $('#app'); if (a.classList.contains('drawer')) { a.classList.remove('drawer'); return true; } return false; };
+window.tsBack = () => { if (fullOpen()) { openFull(false); return true; } const q = $('#queue'); if (!q.classList.contains('hidden')) { q.classList.add('hidden'); return true; } const a = $('#app'); if (a.classList.contains('drawer')) return false; if (mobileUI()) { a.classList.add('drawer'); return true; } return false; };
 window.tsCmd = (c) => { if (c === 'play') audio.play(); else if (c === 'pause') audio.pause(); else if (c === 'next') next(false); else if (c === 'prev') prev(); };
 function setPos() { nativeSync(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
 if ('mediaSession' in navigator) { const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }; h('play', () => audio.play()); h('pause', () => audio.pause()); h('nexttrack', () => next(false)); h('previoustrack', prev); h('seekto', (d) => { audio.currentTime = d.seekTime; }); }
@@ -343,7 +343,18 @@ async function screen(on) {
   try { if (window.TSNative && TSNative.immersive) TSNative.immersive(!!on); } catch {}
   try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen(); else if (!on && document.fullscreenElement) await document.exitFullscreen(); } catch {}
 }
-function openFull(on) { $('#full').classList.toggle('hidden', !on); if (on) { paintNext(); if (window.TSNative) screen(true); } else screen(false); }
+let fullPushed = false;
+const mobileUI = () => innerWidth <= 820;
+function openFull(on) {
+  $('#full').classList.toggle('hidden', !on);
+  if (on) { paintNext(); if (window.TSNative) screen(true); if (mobileUI() && !fullPushed) { try { history.pushState({ f: 1 }, ''); fullPushed = true; } catch {} } }
+  else { screen(false); if (fullPushed) { fullPushed = false; try { if (history.state && history.state.f) history.back(); } catch {} } }
+}
+window.addEventListener('popstate', () => { if (fullPushed) { fullPushed = false; $('#full').classList.add('hidden'); screen(false); } });
+{ let sx = 0, sy = 0, ok = false; const f = $('#full');
+  f.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; ok = mobileUI() && !(e.target.closest && e.target.closest('input[type=range]')); }, { passive: true });
+  f.addEventListener('touchend', (e) => { if (!ok) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if ((dy > 90 && Math.abs(dx) < dy * 0.7) || (sx < 40 && dx > 90 && Math.abs(dy) < dx * 0.7)) openFull(false); }, { passive: true }); }
 $('#bFull').onclick = async () => { const o = !fullOpen(); openFull(o); if (o) screen(true); };
 $('#npCover').onclick = () => { openFull(true); screen(true); };
 $('#btnFullClose').onclick = () => openFull(false);

@@ -490,3 +490,4 @@ button.ghost.hbtn.on{color:#ff4d6d}
   #full .full-main{background:linear-gradient(180deg,rgba(var(--tint),.46),rgba(var(--tint),.18) 55%,rgba(var(--tint),.1)),#101013!important;border-color:rgba(var(--tint),.35)}
   .lite #full .full-main{background:linear-gradient(180deg,rgba(var(--tint),.4),rgba(var(--tint),.12)),#101013!important}
 }
+@media (max-width:820px){#btnFullClose,#bScreen{display:none!important}}
