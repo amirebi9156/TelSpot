@@ -445,12 +445,15 @@ def build_app(bot: Bot) -> web.Application:
         off = int(req.query.get("offsetId") or 0)
         lim = min(int(req.query.get("limit") or 100), 200)
         out = []
-        favs, cmap = fav_set(chat), coll_map(chat)
+        c2, a2 = scope_where(chat, "key")
+        favs = {k for (k,) in db.execute(f"SELECT key FROM favs WHERE {c2}", a2)}  # stored (scoped) keys
+        cmap = coll_map(chat)
         for m, k in rows_of(chat, req.query.get("topic", "")):
             if off and m >= off:
                 continue
             artist, title, dur = meta_of(k)
-            out.append({"id": m, "title": title, "artist": artist, "duration": dur, "fav": k in favs, "colls": cmap.get(k, [])})
+            out.append({"id": m, "title": title, "artist": artist, "duration": dur, "fav": sk(chat, favorites.song_key(chat, m, loose=True) or k) in favs,
+                        "colls": cmap.get(favorites.song_key(chat, m) or k, [])})
             if len(out) >= lim:
                 break
         return web.json_response(out)
@@ -479,17 +482,24 @@ def build_app(bot: Bot) -> web.Application:
         if kind == "fav":
             if not p["fav"]:
                 raise web.HTTPForbidden(text="You cannot change Favorites in this group")
+            fk = sk(chat, favorites.song_key(chat, msg, loose=True) or key)
             if on:
-                await favorites.add(bot, chat, msg, uid)
+                ok = await favorites.add(bot, chat, msg, uid)
+                log.info("player favorite %s/%s -> %s %s", chat, msg, ok, favorites.last_error)
             else:
                 await unfav(bot, chat, key)
-            return web.json_response({"on": key in fav_set(chat)})
+            now = bool(db.execute("SELECT 1 FROM favs WHERE key=?", (fk,)).fetchone())
+            if on and not now:
+                raise web.HTTPConflict(text=favorites.last_error or "Could not add to Favorites")
+            return web.json_response({"on": now})
         emoji = collections_.norm(str(d.get("emoji", "")))
         coll = collections_.bound(chat, emoji) if p["coll"] else None
         if not coll:
             raise web.HTTPForbidden(text="You cannot change this collection")
         if on:
-            await collections_.add_item(bot, chat, coll, msg, uid)
+            ok = await collections_.add_item(bot, chat, coll, msg, uid)
+            if not ok and coll["emoji"] not in coll_map(chat).get(key, []):
+                raise web.HTTPConflict(text="Could not add to this collection (Telegram refused to copy the song)")
         else:
             for (src,) in db.execute("SELECT src_msg FROM coll_items WHERE chat_id=? AND emoji=?", (chat, coll["emoji"])).fetchall():
                 if favorites.song_key(chat, src) == key:

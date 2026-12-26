@@ -126,10 +126,22 @@ async def _rebuild(bot: Bot, chat_id: int, key: str, topic: int | None = None) -
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+last_error = ""  # why the latest add() said no (the web player shows it)
+
+
 async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
+    global last_error
+    last_error = ""
     key = song_key(chat_id, msg_id, loose=True)
     fk = sk(chat_id, key) if key else None
-    if not key or fk in _busy or db.execute("SELECT 1 FROM favs WHERE key=?", (fk,)).fetchone():
+    if not key:
+        last_error = "Unknown song"
+        return False
+    if fk in _busy:
+        last_error = "Already being added, wait a moment"
+        return False
+    if db.execute("SELECT 1 FROM favs WHERE key=?", (fk,)).fetchone():
+        last_error = "Already in Favorites"
         return False
     _busy.add(fk)
     try:
@@ -145,12 +157,14 @@ async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
                 new_id = copy.message_id
                 if not await strip_caption(bot, chat_id, new_id) and key.startswith("msg:"):
                     await bot.delete_message(chat_id, new_id)  # reacted to ordinary text: not a song
+                    last_error = "That message is not a song"
                     return False
                 break
             except TelegramBadRequest as e:
                 if attempt == 1 and "thread" in str(e).lower():
                     continue
                 log.warning("favorite: cannot copy message %s (%s), sending the song again", msg_id, e)
+                last_error = str(e).replace("Bad Request: ", "")[:120]
                 break
         if new_id is None:
             try:
@@ -158,6 +172,7 @@ async def add(bot: Bot, chat_id: int, msg_id: int, uid: int) -> bool:
             except Exception as e:
                 log.warning("favorite rebuild failed for %s: %s", key, e)
         if new_id is None:
+            last_error = last_error or "Telegram would not copy that song"
             await health.fail(bot, "favorites", "Could not add a liked song to Favorites", "", threshold=3)
             try:
                 await bot.send_message(chat_id, "❌ Could not add that song to Favorites.",

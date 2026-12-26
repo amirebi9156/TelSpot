@@ -368,7 +368,7 @@ async function toggleFav(t) {
   if (!S.perm.fav) return toast('You cannot change Favorites in this group.');
   const was = !!t.fav; t.fav = !was; sync(t); paintHearts(t);
   try { const r = await api.react({ chat: t.chat, id: t.id, kind: 'fav', on: !was }); t.fav = r.on; sync(t); }
-  catch (e) { t.fav = was; sync(t); toast(String(e.message || e).slice(0, 140), 5000); }
+  catch (e) { t.fav = was; sync(t); toast('Favorites: ' + String(e.message || e).slice(0, 140), 7000); }
   paintHearts(t);
 }
 /* the same song can sit in the list, the queue and the now-playing box as different objects */
