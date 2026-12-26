@@ -290,6 +290,7 @@ async function paintNow(t) {
   for (const id of ['#npCover', '#fullCover']) { const n = $(id); n.style.backgroundImage = u ? `url("${u}")` : ''; n.textContent = u ? '' : '♪'; }
   $('#fullBg').style.backgroundImage = u ? `url("${u}")` : ''; tintFrom(u);
   document.title = `${label(t)} · ${t.artist || ''}`;
+  nativeSync();
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: label(t), artist: t.artist || '', album: 'Tel Spot', artwork: u ? [{ src: u, sizes: '320x320' }] : [] });
 }
 function markCurrent() {
@@ -303,7 +304,9 @@ audio.onended = () => next(true);
 audio.ontimeupdate = () => { if (!seeking) { const v = audio.duration ? audio.currentTime / audio.duration * 1000 : 0; for (const id of ['#seek', '#fSeek']) { $(id).value = v; paintRange($(id)); } } $('#tCur').textContent = $('#fCur').textContent = fmt(audio.currentTime); if (audio.duration) $('#fDur').textContent = '-' + fmt(Math.max(0, audio.duration - audio.currentTime)); };
 audio.onloadedmetadata = () => { $('#tDur').textContent = fmt(audio.duration); $('#fDur').textContent = '-' + fmt(audio.duration); };
 audio.onerror = () => { if (audio.src) { toast('This file cannot be played.'); } };
-function setPos() { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
+function nativeSync() { try { if (window.TSNative && S.playing) TSNative.update(label(S.playing), S.playing.artist || '', !audio.paused); } catch {} }
+window.tsCmd = (c) => { if (c === 'play') audio.play(); else if (c === 'pause') audio.pause(); else if (c === 'next') next(false); else if (c === 'prev') prev(); };
+function setPos() { nativeSync(); if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused ? 'paused' : 'playing'; }
 if ('mediaSession' in navigator) { const h = (a, f) => { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }; h('play', () => audio.play()); h('pause', () => audio.pause()); h('nexttrack', () => next(false)); h('previoustrack', prev); h('seekto', (d) => { audio.currentTime = d.seekTime; }); }
 
 function paintRange(r) { r.style.setProperty('--p', (r.value - r.min) / (r.max - r.min) * 100 + '%'); }

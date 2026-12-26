@@ -5,3 +5,6 @@ artists.txt
 venv/
 __pycache__/
 *.pyc
+android/build/
+android/app/build/
+android/.gradle/

@@ -1,0 +1,14 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0818;color:#fff;font-family:system-ui,sans-serif}
+.c{width:min(92vw,420px);padding:28px;border-radius:28px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.15)}
+h1{margin:0 0 6px;font-size:26px}h1 b{color:#1ed760}p{color:#b7b3c9;font-size:14px;line-height:1.6}
+input{width:100%;box-sizing:border-box;padding:14px;border-radius:14px;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.35);color:#fff;font-size:15px}
+button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:99px;background:#1ed760;color:#000;font-weight:700;font-size:16px}
+#e{color:#ff6b81;font-size:13px;min-height:18px}</style>
+<div class=c><h1>Tel<b>spot</b></h1><p>In the bot, send <code>/player</code>, copy the login link and paste it here.</p>
+<input id=l placeholder="http://your-server:8080/login?t=..." autocapitalize=off autocorrect=off>
+<div id=e></div><button onclick="go()">Connect</button></div>
+<script>
+const q=new URLSearchParams(location.search);if(q.get('err'))e.textContent='Cannot reach the server. Check the link / your VPN.';
+function go(){const v=l.value.trim();if(!/^https?:\/\/[^\s]+$/i.test(v)){e.textContent='Paste the full link that starts with http';return}TSNative.connect(v)}
+</script>
