@@ -18,6 +18,8 @@
       if (!r.ok) { const g = await fetch(u, { headers: { Range: 'bytes=0-0' } }); throw new Error((await g.text()).slice(0, 160) || ('HTTP ' + r.status)); }
       return u;
     },
+    perms: (chat) => j('/api/colls?' + q({ chat })),
+    react: (a) => j('/api/react', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(a) }),
     logout: () => j('/api/logout', { method: 'POST' }),
     cacheInfo: async () => ({ bytes: 0, files: 0 }), clearCache: async () => {},
   };

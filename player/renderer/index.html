@@ -39,7 +39,7 @@
     </header>
     <section id="list">
       <h2 class="sec-title">Tracks</h2>
-      <div class="thead"><span>#</span><span></span><span>Title</span><span class="dur">⏱</span></div>
+      <div class="thead"><span>#</span><span></span><span>Title</span><span></span><span></span><span class="dur">⏱</span></div>
       <div id="rows"></div>
       <div id="empty" class="empty hidden"></div>
     </section>
@@ -48,8 +48,10 @@
   <aside id="rpanel">
     <div class="rp-label">Now playing</div>
     <div class="rp-cover" id="rpCover">♪</div>
-    <div class="rp-title" id="rpTitle" dir="auto">Nothing playing</div>
-    <div class="rp-artist" id="rpArtist" dir="auto"></div>
+    <div class="rp-row">
+      <div class="rp-tx"><div class="rp-title" id="rpTitle" dir="auto">Nothing playing</div><div class="rp-artist" id="rpArtist" dir="auto"></div></div>
+      <div class="rp-acts"><button id="rpHeart" class="ghost round hbtn" title="Add to Favorites"><i data-i="heart"></i></button><button id="rpMore" class="ghost round mbtn" title="Collections"><i data-i="more"></i></button></div>
+    </div>
     <div class="rp-card rp-info" id="rpInfo">
       <div class="rp-badge"><span class="chk">✓</span> <span id="rpGroup">Playlist</span></div>
       <div class="rp-big" id="rpTopic" dir="auto"></div>
@@ -70,6 +72,7 @@
     <div class="np">
       <div class="np-cover" id="npCover"></div>
       <div class="np-text"><div class="np-title" id="npTitle" dir="auto">Nothing playing</div><div class="np-artist" id="npArtist" dir="auto"></div></div>
+      <button id="bHeart" class="ghost round hbtn" title="Add to Favorites"><i data-i="heart"></i></button>
     </div>
     <div class="ctl">
       <div class="ctl-btns">
@@ -101,6 +104,7 @@
       <div class="full-side">
         <div class="full-title" id="fullTitle" dir="auto"></div>
         <div class="full-artist" id="fullArtist" dir="auto"></div>
+        <div class="full-acts"><button id="fHeart" class="ghost round hbtn" title="Add to Favorites"><i data-i="heart"></i></button><button id="fMore" class="ghost round mbtn" title="Collections"><i data-i="more"></i></button></div>
         <div class="glass-card">
           <span class="rim"></span>
           <div class="full-seek"><span id="fCur">0:00</span><span id="fDur">-0:00</span></div>
@@ -121,10 +125,12 @@
 </div>
 
 <div id="settings" class="modal hidden"></div>
+<div id="cmenu" class="cmenu hidden"></div>
 <div id="toast" class="toast hidden"></div>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lg" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="38" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <audio id="audio" preload="auto"></audio>
 
+<script src="desk.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

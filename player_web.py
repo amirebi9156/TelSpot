@@ -18,11 +18,12 @@ from aiogram import Bot, F, Router
 from aiogram.filters import Command, CommandObject
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup as KB, Message
 
-import collections_  # noqa: F401  (creates the colls tables)
+import access
+import collections_  # creates the colls tables
 import favorites
 import music
 from core import (CHAT_ID, DB_PATH, FAV_TOPIC_NAME, PICKS_TOPIC_NAME, RELEASES_TOPIC_NAME, STORAGE_CHAT_ID, _env, db, is_owner,
-                  scope_where, sk, user_ws, ws_ids, ws_title)
+                  scope_where, sk, tg_call, user_ws, ws_ids, ws_title, can_manage)
 
 log = logging.getLogger("telspot.player")
 router = Router()
@@ -209,6 +210,42 @@ def key_of_msg(chat: int, msg: int) -> str | None:
         return "sp:" + r[0]
     r = db.execute("SELECT src_msg FROM coll_items WHERE chat_id=? AND copy_msg=?", (chat, msg)).fetchone()
     return favorites.song_key(chat, r[0]) if r else None
+
+
+
+# ------------------------------------------------------------------ hearts and collections (same effect as reacting in Telegram)
+def fav_set(chat: int) -> set[str]:
+    c2, a2 = scope_where(chat, "key")
+    return {unscope(chat, k) for (k,) in db.execute(f"SELECT key FROM favs WHERE {c2}", a2)}
+
+
+def coll_map(chat: int) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for emoji, src in db.execute("SELECT emoji, src_msg FROM coll_items WHERE chat_id=?", (chat,)):
+        k = favorites.song_key(chat, src)
+        if k:
+            out.setdefault(k, []).append(emoji)
+    return out
+
+
+async def perms(bot: Bot, chat: int, uid: int) -> dict:
+    fav = access.verified(uid) and (chat != CHAT_ID or is_owner(uid))
+    coll = bool(collections_.listing(chat)) and await can_manage(bot, chat, uid)
+    return {"fav": bool(fav), "coll": bool(coll),
+            "colls": [{"emoji": c["emoji"], "name": c["name"]} for c in collections_.listing(chat)] if coll else []}
+
+
+async def unfav(bot: Bot, chat: int, key: str) -> None:
+    fk = sk(chat, key)
+    row = db.execute("SELECT fav_msg FROM favs WHERE key=?", (fk,)).fetchone()
+    if not row:
+        return
+    db.execute("DELETE FROM favs WHERE key=?", (fk,))
+    db.commit()
+    try:
+        await tg_call(lambda: bot.delete_message(chat, row[0]))
+    except Exception as e:
+        log.warning("could not delete favorite copy: %s", e)
 
 
 # ------------------------------------------------------------------ files
@@ -408,14 +445,56 @@ def build_app(bot: Bot) -> web.Application:
         off = int(req.query.get("offsetId") or 0)
         lim = min(int(req.query.get("limit") or 100), 200)
         out = []
+        favs, cmap = fav_set(chat), coll_map(chat)
         for m, k in rows_of(chat, req.query.get("topic", "")):
             if off and m >= off:
                 continue
             artist, title, dur = meta_of(k)
-            out.append({"id": m, "title": title, "artist": artist, "duration": dur})
+            out.append({"id": m, "title": title, "artist": artist, "duration": dur, "fav": k in favs, "colls": cmap.get(k, [])})
             if len(out) >= lim:
                 break
         return web.json_response(out)
+
+    async def colls(req):
+        uid = auth(req)
+        chat = need_group(req, uid)
+        return web.json_response(await perms(bot, chat, uid))
+
+    async def react(req):
+        uid = auth(req)
+        origin = req.headers.get("Origin")
+        if origin and origin.split("://", 1)[-1] != req.host:
+            raise web.HTTPForbidden()  # only our own page may change things
+        try:
+            d = await req.json()
+            chat, msg, kind, on = int(d["chat"]), int(d["id"]), str(d["kind"]), bool(d["on"])
+        except Exception:
+            raise web.HTTPBadRequest()
+        if chat not in groups_of(uid):
+            raise web.HTTPForbidden()
+        key = key_of_msg(chat, msg)
+        if not key:
+            raise web.HTTPNotFound(text="Unknown song")
+        p = await perms(bot, chat, uid)
+        if kind == "fav":
+            if not p["fav"]:
+                raise web.HTTPForbidden(text="You cannot change Favorites in this group")
+            if on:
+                await favorites.add(bot, chat, msg, uid)
+            else:
+                await unfav(bot, chat, key)
+            return web.json_response({"on": key in fav_set(chat)})
+        emoji = collections_.norm(str(d.get("emoji", "")))
+        coll = collections_.bound(chat, emoji) if p["coll"] else None
+        if not coll:
+            raise web.HTTPForbidden(text="You cannot change this collection")
+        if on:
+            await collections_.add_item(bot, chat, coll, msg, uid)
+        else:
+            for (src,) in db.execute("SELECT src_msg FROM coll_items WHERE chat_id=? AND emoji=?", (chat, coll["emoji"])).fetchall():
+                if favorites.song_key(chat, src) == key:
+                    await collections_.remove_item(bot, chat, coll, src)
+        return web.json_response({"on": coll["emoji"] in coll_map(chat).get(key, [])})
 
     async def audio(req):
         uid = auth(req)
@@ -452,7 +531,8 @@ def build_app(bot: Bot) -> web.Application:
     app = web.Application(middlewares=[secure])
     app.add_routes([web.get("/", index), web.get("/login", login), web.get("/api/state", state), web.get("/api/groups", groups),
                     web.get("/api/topics", topics), web.get("/api/tracks", tracks), web.get("/api/audio", audio),
-                    web.get("/api/cover", cover), web.post("/api/logout", logout)])
+                    web.get("/api/cover", cover), web.get("/api/colls", colls), web.post("/api/react", react),
+                    web.post("/api/logout", logout)])
     app.router.add_static("/", RENDERER, show_index=False)
     return app
 

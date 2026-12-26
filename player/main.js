@@ -33,7 +33,7 @@ function start() {
 function toSetup(err) { win.loadFile(path.join(__dirname, 'renderer', 'setup.html'), err ? { query: { err } } : undefined); }
 
 function createWindow() {
-  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 900, minHeight: 600, backgroundColor: '#070b13', icon: path.join(__dirname, 'renderer', 'icon.png'), autoHideMenuBar: true, title: 'Tel Spot Player',
+  win = new BrowserWindow({ width: 1280, height: 800, minWidth: 900, minHeight: 600, backgroundColor: '#070b13', icon: path.join(__dirname, 'renderer', 'icon.png'), autoHideMenuBar: true, titleBarStyle: 'hidden', titleBarOverlay: { color: '#00000000', symbolColor: '#ffffff', height: 38 }, title: 'Tel Spot Player',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { const s = store.get().server; if (!(url.startsWith('file://') || (s && url.startsWith(s + '/')))) e.preventDefault(); });

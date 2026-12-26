@@ -12,6 +12,10 @@ const ICON = {
   expand: ['s', '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'],
   compress: ['s', '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'],
   search: ['s', '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>'],
+  heart: ['s', '<path d="M12 20.3s-7.6-4.7-9.3-9.5C1.5 7.4 3.6 4.6 6.6 4.6c1.9 0 3.5 1 5.4 3 1.9-2 3.5-3 5.4-3 3 0 5.1 2.8 3.9 6.2-1.7 4.8-9.3 9.5-9.3 9.5z"/>'],
+  heartOn: ['f', '<path d="M12 20.3s-7.6-4.7-9.3-9.5C1.5 7.4 3.6 4.6 6.6 4.6c1.9 0 3.5 1 5.4 3 1.9-2 3.5-3 5.4-3 3 0 5.1 2.8 3.9 6.2-1.7 4.8-9.3 9.5-9.3 9.5z"/>'],
+  more: ['f', '<circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/>'],
+  check: ['s', '<path d="m5 12.5 4.5 4.5L19 7.5"/>'],
   down: ['s', '<path d="m6 9 6 6 6-6"/>'],
   close: ['s', '<path d="M6 6l12 12M18 6 6 18"/>'],
   vol: ['s', '<path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'],
@@ -129,7 +133,7 @@ function renderTopics() {
 }
 $('#topicSearch').oninput = renderTopics;
 async function openGroup(id) {
-  S.group = id; LS.set('group', id); $('#topics').replaceChildren(); S.topics = [];
+  S.group = id; LS.set('group', id); loadPerms(); $('#topics').replaceChildren(); S.topics = [];
   let topics = [];
   try { topics = await api.topics(id); } catch (e) { toast('Topics: ' + e.message, 6000); }
   S.topics = topics; renderTopics();
@@ -187,7 +191,10 @@ function rowEl(t, i) {
   const n = el('div', 'n'); n.append(el('span', '', String(i + 1)), eqEl());
   const c = el('div', 'c', '♪'); c.dataset.cover = t.id;
   const mid = el('div'); const tt = el('div', 't', label(t)); tt.dir = 'auto'; const aa = el('div', 'a', t.artist || ''); aa.dir = 'auto'; mid.append(tt, aa);
-  r.append(n, c, mid, el('div', 'd', fmt(t.duration)));
+  const hb = el('button', 'ghost round hbtn'); hb.dataset.id = t.id; hb.title = 'Favorites'; hb.onclick = (e) => { e.stopPropagation(); toggleFav(t); };
+  const mb = el('button', 'ghost round mbtn'); mb.title = 'Collections'; mb.onclick = (e) => { e.stopPropagation(); openCollMenu(t, mb); };
+  setIcon(hb, t.fav ? 'heartOn' : 'heart'); hb.classList.toggle('on', !!t.fav); setIcon(mb, 'more');
+  r.append(n, c, mid, hb, mb, el('div', 'd', fmt(t.duration)));
   r.onclick = () => playList(S.view, i);
   return r;
 }
@@ -271,7 +278,7 @@ function paintNextFull() {
   if (n) { box.append('Up next · ', Object.assign(document.createElement('b'), { textContent: label(n) }), ' — ' + (n.artist || '')); }
 }
 async function paintNow(t) {
-  paintNext(); paintPanel(t); $('#fullFrom').textContent = 'Now playing';
+  paintNext(); paintPanel(t); paintHearts(t); $('#fullFrom').textContent = 'Now playing';
   $('#npTitle').textContent = label(t); $('#npArtist').textContent = t.artist || '';
   $('#fullTitle').textContent = label(t); $('#fullArtist').textContent = t.artist || '';
   const u = await coverUrl(t.chat, t.id);
@@ -340,6 +347,56 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Escape') { if (fullOpen() && !document.fullscreenElement) openFull(false); }
   else if (e.code === 'KeyF') { if (!fullOpen()) openFull(true); screen(!document.fullscreenElement); }
 });
+
+
+/* ---------------------------------------------------------------- hearts and collections */
+S.perm = { fav: false, coll: false, colls: [] };
+async function loadPerms() {
+  S.perm = { fav: false, coll: false, colls: [] };
+  if (api.perms) { try { S.perm = await api.perms(S.group); } catch {} }
+  $('#app').classList.toggle('nofav', !S.perm.fav); $('#app').classList.toggle('nocoll', !S.perm.coll);
+}
+function paintHearts(t) {
+  const on = !!t.fav;
+  document.querySelectorAll('.hbtn').forEach((b) => {
+    const mine = b.dataset.id ? +b.dataset.id === t.id : (S.playing && S.playing.id === t.id && S.playing.chat === t.chat);
+    if (!mine) return; setIcon(b, on ? 'heartOn' : 'heart'); b.classList.toggle('on', on); b.title = on ? 'Remove from Favorites' : 'Add to Favorites';
+  });
+}
+function paintNowActs() { if (S.playing) paintHearts(S.playing); }
+async function toggleFav(t) {
+  if (!S.perm.fav) return toast('You cannot change Favorites in this group.');
+  const was = !!t.fav; t.fav = !was; sync(t); paintHearts(t);
+  try { const r = await api.react({ chat: t.chat, id: t.id, kind: 'fav', on: !was }); t.fav = r.on; sync(t); }
+  catch (e) { t.fav = was; sync(t); toast(String(e.message || e).slice(0, 140), 5000); }
+  paintHearts(t);
+}
+/* the same song can sit in the list, the queue and the now-playing box as different objects */
+function sync(t) { for (const x of [...S.tracks, ...S.queue]) if (x !== t && x.id === t.id && x.chat === t.chat) { x.fav = t.fav; x.colls = t.colls; } }
+function closeCollMenu() { $('#cmenu').classList.add('hidden'); }
+function openCollMenu(t, anchor) {
+  if (!S.perm.coll) return toast('You cannot change collections in this group.');
+  const m = $('#cmenu'); m.replaceChildren(); m.append(el('div', 'cm-h', 'Add to collection'));
+  t.colls = t.colls || [];
+  for (const c of S.perm.colls) {
+    const row = el('div', 'cm-row'); const has = () => t.colls.includes(c.emoji);
+    const ck = el('span', 'cm-ck'); const paint = () => { setIcon(ck, 'check'); ck.style.opacity = has() ? 1 : 0; };
+    paint(); row.append(el('span', 'cm-e', c.emoji), el('span', 'cm-n', c.name || c.emoji), ck);
+    row.onclick = async () => {
+      const was = has(); t.colls = was ? t.colls.filter((e) => e !== c.emoji) : [...t.colls, c.emoji]; paint(); sync(t); row.classList.add('busy');
+      try { const r = await api.react({ chat: t.chat, id: t.id, kind: 'coll', emoji: c.emoji, on: !was }); t.colls = r.on ? [...new Set([...t.colls, c.emoji])] : t.colls.filter((e) => e !== c.emoji); toast(r.on ? `Added to ${c.name || c.emoji}` : `Removed from ${c.name || c.emoji}`); }
+      catch (e) { t.colls = was ? [...t.colls, c.emoji] : t.colls.filter((x) => x !== c.emoji); toast(String(e.message || e).slice(0, 140), 5000); }
+      sync(t); paint(); row.classList.remove('busy');
+    };
+    m.append(row);
+  }
+  if (!S.perm.colls.length) m.append(el('div', 'cm-n', 'No collections yet.'));
+  m.classList.remove('hidden'); const r = anchor.getBoundingClientRect(); const w = 250, hgt = m.offsetHeight;
+  m.style.left = Math.max(10, Math.min(innerWidth - w - 10, r.right - w)) + 'px'; m.style.top = Math.max(10, Math.min(innerHeight - hgt - 10, r.bottom + 6)) + 'px';
+}
+document.addEventListener('mousedown', (e) => { if (!e.target.closest('#cmenu') && !e.target.closest('.mbtn')) closeCollMenu(); });
+for (const id of ['#bHeart', '#rpHeart', '#fHeart']) $(id).onclick = () => { if (S.playing) toggleFav(S.playing); };
+for (const id of ['#rpMore', '#fMore']) $(id).onclick = (e) => { if (S.playing) openCollMenu(S.playing, e.currentTarget); };
 
 /* ---------------------------------------------------------------- settings */
 $('#btnSettings').onclick = async () => {

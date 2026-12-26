@@ -13,6 +13,8 @@
     saveKeys: async () => { }, sendCode: async () => { }, signIn: async () => ({ needPassword: false }), password: async () => { }, logout: async () => { },
     groups: async () => [{ id: 'g1', title: 'My Music', forum: true }, { id: 'g2', title: 'Friends Mix', forum: true }, { id: 'g3', title: 'Chat', forum: false }],
     topics: async (g) => (g === 'g1' ? topics : topics.slice(0, 3)),
+    perms: async () => ({ fav: true, coll: true, colls: [{ emoji: '🔥', name: 'Energy Music' }, { emoji: '✍', name: 'Ghadimi' }] }),
+    react: async ({ on }) => { await new Promise((r) => setTimeout(r, 300)); return { on }; },
     tracks: async ({ topic, offsetId }) => { const all = mk(topic); const i = offsetId ? all.findIndex((t) => t.id === offsetId) + 1 : 0; await new Promise((r) => setTimeout(r, 150)); return all.slice(i, i + 100); },
     cover: async ({ id }) => cover(String(id)),
     audio: async () => { await new Promise((r) => setTimeout(r, 250)); return wav(); },
