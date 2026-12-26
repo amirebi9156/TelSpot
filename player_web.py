@@ -101,7 +101,15 @@ async def cmd_scan(m: Message, bot: Bot) -> None:
     st = await m.answer(f"🔎 Checking {len(todo)} songs…")
     from ui import msg_alive
     done = bad = hidden = 0
-    for i, (chat, msg) in enumerate(todo, 1):
+    seen: set = set()
+    queue = list(todo)
+    i = 0
+    while queue:
+        chat, msg = queue.pop(0)
+        if (chat, msg) in seen:
+            continue
+        seen.add((chat, msg))
+        i += 1
         if not await msg_alive(bot, chat, msg):
             db.execute("INSERT OR IGNORE INTO player_dead VALUES (?,?)", (chat, msg))
             db.commit()
@@ -113,9 +121,11 @@ async def cmd_scan(m: Message, bot: Bot) -> None:
             except Exception:
                 bad += 1
         await asyncio.sleep(0.3)
+        if not queue:  # songs whose recorded message was gone may have a second copy: check those too
+            queue = [x for x in pending_scan() if x not in seen]
         if i % 25 == 0:
             try:
-                await st.edit_text(f"🔎 Checking… {i}/{len(todo)}")
+                await st.edit_text(f"🔎 Checking… {i}")
             except Exception:
                 pass
     tail = "" if STORAGE_CHAT_ID else "\nTo also read names/files of the rest, set STORAGE_CHAT_ID (a private channel where the bot is admin) and send /playerscan again."
@@ -187,7 +197,13 @@ def rows_of(chat: int, topic: str) -> list[tuple[int, str]]:
         pid = topic[2:]
         if not db.execute(f"SELECT 1 FROM playlists WHERE playlist_id=? AND {cond}", (pid, *args)).fetchone():
             return []
-        rows = [(m, "sp:" + t) for t, m in db.execute("SELECT track_id, message_id FROM tracks WHERE playlist_id=?", (pid,)) if m]
+        dead = {m for (m,) in db.execute("SELECT msg_id FROM player_dead WHERE chat_id=?", (chat,))}
+        for t, m in db.execute("SELECT track_id, message_id FROM tracks WHERE playlist_id=?", (pid,)):
+            if not m or m in dead:  # the recorded message is gone: the song may still sit in the topic under another message
+                alt = [a for (a,) in db.execute("SELECT msg_id FROM audios WHERE chat_id=? AND key=? ORDER BY msg_id DESC", (chat, "sp:" + t)) if a not in dead]
+                m = alt[0] if alt else 0
+            if m:
+                rows.append((m, "sp:" + t))
     elif topic.startswith("c:"):
         for src, copy in db.execute("SELECT src_msg, copy_msg FROM coll_items WHERE chat_id=? AND emoji=?", (chat, topic[2:])):
             k = favorites.song_key(chat, src)
