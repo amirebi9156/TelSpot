@@ -16,6 +16,7 @@ const ICON = {
   heartOn: ['f', '<path d="M12 20.3s-7.6-4.7-9.3-9.5C1.5 7.4 3.6 4.6 6.6 4.6c1.9 0 3.5 1 5.4 3 1.9-2 3.5-3 5.4-3 3 0 5.1 2.8 3.9 6.2-1.7 4.8-9.3 9.5-9.3 9.5z"/>'],
   more: ['f', '<circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/>'],
   check: ['s', '<path d="m5 12.5 4.5 4.5L19 7.5"/>'],
+  menu: ['s', '<path d="M4 7h16M4 12h16M4 17h16"/>'],
   down: ['s', '<path d="m6 9 6 6 6-6"/>'],
   close: ['s', '<path d="M6 6l12 12M18 6 6 18"/>'],
   vol: ['s', '<path d="M11 5 6 9H2v6h4l5 4V5z" fill="currentColor"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>'],
@@ -127,7 +128,7 @@ function renderTopics() {
     items.forEach((t) => {
       const d = el('div', 'topic' + (t.id === S.topic ? ' sel' : '')); d.dataset.id = t.id;
       const ic = el('div', 'ic', t.emoji || '🎵'); if (t.color != null) ic.style.background = '#' + (t.color >>> 0).toString(16).padStart(6, '0').slice(-6) + 'cc';
-      d.append(ic, el('div', 'nm', t.title)); d.onclick = () => openTopic(t.id); nav.append(d);
+      d.append(ic, el('div', 'nm', t.title)); d.onclick = () => { openTopic(t.id); $('#app').classList.remove('drawer'); }; nav.append(d);
     });
   }
 }
@@ -403,6 +404,10 @@ for (const id of ['#bHeart', '#rpHeart', '#fHeart']) $(id).onclick = () => { if 
 for (const id of ['#rpMore', '#fMore']) $(id).onclick = (e) => { if (S.playing) openCollMenu(S.playing, e.currentTarget); };
 
 /* ---------------------------------------------------------------- settings */
+$('#btnMenu').onclick = () => $('#app').classList.toggle('drawer');
+$('#scrim').onclick = () => $('#app').classList.remove('drawer');
+$('#mQueue').onclick = () => { $('#queue').classList.remove('hidden'); renderQueue(); };
+$('#bar .np').onclick = (e) => { if (matchMedia('(max-width:820px)').matches && !e.target.closest('.hbtn')) { openFull(true); screen(true); } };
 $('#btnSettings').onclick = async () => {
   const m = $('#settings'); m.replaceChildren(); m.classList.remove('hidden');
   const st = await api.state(); const c = el('div', 'card');
