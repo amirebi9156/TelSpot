@@ -1163,6 +1163,11 @@ async def add_playlist_from_text(bot: Bot, m: Message, text: str, ws: int = CHAT
     if not pid:
         await say(bot, m, "That does not look like a Spotify playlist link.")
         return
+    if pid.startswith(("37i9dQZF1E", "37i9dQZEVX")):
+        await say(bot, m, "⚠️ This is a Spotify <b>made-for-you</b> playlist (Daily Mix, Repeat Rewind, Discover Weekly…). "
+                          "Spotify builds it separately for every listener, so I cannot see <i>your</i> version and would fill the topic with different songs.\n\n"
+                          "Fix: in Spotify, open it, select all songs, ⋯ → Add to playlist → New playlist, make that copy <b>Public</b> and send me its link.")
+        return
     have = playlists.read_playlist_ids(ws)
     if pid in have:
         await say(bot, m, "That playlist is already added.")

@@ -1,5 +1,6 @@
 """Persian phrases for every fixed screen text. Keys are the English fragments exactly as the code writes them."""
 EXTRA = {
+    "⚠️ This is a Spotify <b>made-for-you</b> playlist (Daily Mix, Repeat Rewind, Discover Weekly…). Spotify builds it separately for every listener, so I cannot see <i>your</i> version and would fill the topic with different songs.\n\nFix: in Spotify, open it, select all songs, ⋯ → Add to playlist → New playlist, make that copy <b>Public</b> and send me its link.": "⚠️ این پلی‌لیست از نوع «ساخته‌شده برای شما» اسپاتیفای است (Daily Mix، Repeat Rewind، Discover Weekly و...). اسپاتیفای این‌ها را برای هر شنونده جدا می‌سازد، پس من نسخه <i>شما</i> را نمی‌بینم و تاپیک پر از آهنگ‌های دیگری می‌شود.\n\nراه‌حل: در اسپاتیفای بازش کنید، همه آهنگ‌ها را انتخاب کنید، ⋯ ← Add to playlist ← New playlist، آن کپی را <b>Public</b> کنید و لینکش را برای من بفرستید.",
     # prompts (ForceReply)
     "➕ Send a public Spotify playlist link (reply to this message)": "➕ لینک یک پلی‌لیست عمومی اسپاتیفای را بفرستید (روی همین پیام ریپلای کنید)",
     "🔎 Send a song name, an artist, or a line of lyrics you remember (reply to this message)": "🔎 اسم آهنگ، خواننده یا یک خط از متنی که یادتان هست را بفرستید (روی همین پیام ریپلای کنید)",
