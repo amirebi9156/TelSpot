@@ -242,7 +242,11 @@ async function playPos(pos) {
   S.pos = pos; const t = S.queue[S.order[pos]]; S.playing = t; const tok = ++playTok;
   paintNow(t); markCurrent(); $('#bPlay').textContent = '…';
   let url;
-  try { url = await api.audio({ chat: t.chat, id: t.id }); } catch (e) { if (tok === playTok) { toast('Could not download: ' + e.message, 5000); setPlayIcon('▶'); } return; }
+  try { url = await api.audio({ chat: t.chat, id: t.id }); } catch (e) {
+    if (tok !== playTok) return;
+    if (/deleted from the group/.test(e.message)) { S.tracks = S.tracks.filter((x) => x.id !== t.id); renderRows(); toast('That song was deleted from the group, skipping it.'); next(false); return; }
+    toast('Could not download: ' + e.message, 5000); setPlayIcon('▶'); return;
+  }
   if (tok !== playTok) return;
   audio.src = url; try { await audio.play(); } catch (e) { toast('Cannot play this file.'); }
   prefetch(pos + 1);

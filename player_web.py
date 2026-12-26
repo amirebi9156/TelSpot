@@ -19,6 +19,7 @@ from aiogram.filters import Command, CommandObject
 from aiogram.types import InlineKeyboardButton as B, InlineKeyboardMarkup as KB, Message
 
 import access
+from aiogram.exceptions import TelegramBadRequest
 import collections_  # creates the colls tables
 import favorites
 import music
@@ -39,6 +40,7 @@ CACHE = Path(DB_PATH).resolve().parent / "player_cache"
 EXT = {"audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/ogg": "ogg", "audio/flac": "flac", "audio/x-wav": "wav"}
 
 db.execute("CREATE TABLE IF NOT EXISTS player_tokens (token TEXT PRIMARY KEY, uid INTEGER, kind TEXT, exp INTEGER)")
+db.execute("CREATE TABLE IF NOT EXISTS player_dead (chat_id INTEGER, msg_id INTEGER, PRIMARY KEY (chat_id, msg_id))")  # songs deleted from the group
 db.execute("CREATE TABLE IF NOT EXISTS player_files (chat_id INTEGER, msg_id INTEGER, file_id TEXT, mime TEXT, PRIMARY KEY (chat_id, msg_id))")
 db.commit()
 
@@ -90,29 +92,34 @@ def pending_scan() -> list[tuple[int, int]]:
 
 @router.message(F.chat.type == "private", Command("playerscan"))
 async def cmd_scan(m: Message, bot: Bot) -> None:
+    """Step 1 (always): hide songs that were deleted from the group. Step 2 (needs STORAGE_CHAT_ID): read names and files."""
     if not is_owner(m.from_user.id):
         return
-    if not STORAGE_CHAT_ID:
-        return await m.answer("Set STORAGE_CHAT_ID in .env first: a private channel where the bot is admin. "
-                              "The scan forwards each song there (and deletes it), so nothing shows up in your chats.")
     todo = pending_scan()
     if not todo:
         return await m.answer("✅ Nothing to scan: every song already has its name and file.")
-    st = await m.answer(f"🔎 Scanning {len(todo)} songs…")
-    done = bad = 0
+    st = await m.answer(f"🔎 Checking {len(todo)} songs…")
+    from ui import msg_alive
+    done = bad = hidden = 0
     for i, (chat, msg) in enumerate(todo, 1):
-        try:
-            await file_id_for(bot, chat, msg, m.from_user.id)
-            done += 1
-        except Exception:
-            bad += 1
-        await asyncio.sleep(0.35)
+        if not await msg_alive(bot, chat, msg):
+            db.execute("INSERT OR IGNORE INTO player_dead VALUES (?,?)", (chat, msg))
+            db.commit()
+            hidden += 1
+        elif STORAGE_CHAT_ID:
+            try:
+                await file_id_for(bot, chat, msg, m.from_user.id)
+                done += 1
+            except Exception:
+                bad += 1
+        await asyncio.sleep(0.3)
         if i % 25 == 0:
             try:
-                await st.edit_text(f"🔎 Scanning… {i}/{len(todo)}")
+                await st.edit_text(f"🔎 Checking… {i}/{len(todo)}")
             except Exception:
                 pass
-    await st.edit_text(f"✅ Scan done: {done} songs ready, {bad} skipped (deleted or not audio).")
+    tail = "" if STORAGE_CHAT_ID else "\nTo also read names/files of the rest, set STORAGE_CHAT_ID (a private channel where the bot is admin) and send /playerscan again."
+    await st.edit_text(f"✅ Done: {hidden} songs deleted from the group are now hidden, {done} songs ready, {bad} skipped.{tail}")
 
 
 def current_uid(req: web.Request) -> int | None:
@@ -196,6 +203,8 @@ def rows_of(chat: int, topic: str) -> list[tuple[int, str]]:
             m = first_msg(chat, k)
             if m:
                 rows.append((m, k))
+    dead = {m for (m,) in db.execute("SELECT msg_id FROM player_dead WHERE chat_id=?", (chat,))}
+    rows = [r for r in rows if r[0] not in dead]
     rows.sort(key=lambda r: -r[0])
     return rows
 
@@ -272,7 +281,14 @@ async def file_id_for(bot: Bot, chat: int, msg: int, uid: int) -> tuple[str, str
         fid = r[0] if r else None
     if not fid:  # last resort: forward the message to read its file id, then remove the forwarded copy
         target = STORAGE_CHAT_ID or uid
-        fw = await bot.forward_message(target, chat, msg, disable_notification=True)
+        try:
+            fw = await bot.forward_message(target, chat, msg, disable_notification=True)
+        except TelegramBadRequest as e:
+            if "not found" in str(e).lower():  # somebody deleted that song from the group: hide it from now on
+                db.execute("INSERT OR IGNORE INTO player_dead VALUES (?,?)", (chat, msg))
+                db.commit()
+                raise web.HTTPGone(text="This song was deleted from the group")
+            raise
         try:
             await bot.delete_message(target, fw.message_id)
         except Exception:
