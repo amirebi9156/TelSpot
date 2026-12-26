@@ -161,7 +161,7 @@ async function loadMore(tok) {
     const last = S.tracks.length ? S.tracks[S.tracks.length - 1].id : 0;
     const page = await api.tracks({ chat: S.group, topic: S.topic, offsetId: last, limit: 100 });
     if (tok !== S.loadTok) return;
-    S.tracks.push(...page); if (page.length < 100) S.done = true;
+    page.forEach((t) => { t.chat = S.group; }); S.tracks.push(...page); if (page.length < 100) S.done = true;
   } catch (e) { toast('Could not load songs: ' + e.message, 6000); S.done = true; }
   finally { S.loading = false; }
   if (tok !== S.loadTok) return;
