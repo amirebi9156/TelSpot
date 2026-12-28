@@ -347,11 +347,13 @@ async function screen(on) {
 let fullPushed = false;
 const mobileUI = () => innerWidth <= 820;
 function openFull(on) {
-  $('#full').classList.toggle('hidden', !on);
+  const F = $('#full');
+  if (!on && !F.classList.contains('hidden')) { F.classList.add('closing'); clearTimeout(openFull.t); openFull.t = setTimeout(() => { F.classList.remove('closing'); F.classList.add('hidden'); }, 420); }
+  else if (on) { clearTimeout(openFull.t); F.classList.remove('closing', 'hidden'); }
   if (on) { paintNext(); if (window.TSNative) screen(true); if (mobileUI() && !fullPushed) { try { history.pushState({ f: 1 }, ''); fullPushed = true; } catch {} } }
   else { screen(false); if (fullPushed) { fullPushed = false; try { if (history.state && history.state.f) history.back(); } catch {} } }
 }
-window.addEventListener('popstate', () => { if (fullPushed) { fullPushed = false; $('#full').classList.add('hidden'); screen(false); } });
+window.addEventListener('popstate', () => { if (fullPushed) { fullPushed = false; openFull(false); } });
 { let sx = 0, sy = 0, ok = false; const f = $('#full');
   f.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; ok = mobileUI() && !(e.target.closest && e.target.closest('input[type=range]')); }, { passive: true });
   f.addEventListener('touchend', (e) => { if (!ok) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
