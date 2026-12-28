@@ -523,3 +523,15 @@ button.ghost.hbtn.on{color:#ff4d6d}
   #full.lyr-on .lyr{-webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000 88%,transparent)}
 }
 #fLyr.on::after,#fLyr.on::before{display:none!important}
+
+/* ===== desktop: no frame around the controls, depth from shadows only ===== */
+@media (min-width:821px){
+  #full .glass-card,.lite #full .glass-card{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:8px 0!important;border-radius:0}
+  #full .glass-card .rim,#full .glass-card::before,#full .glass-card::after{display:none!important}
+  #full .glass-card .ic,#full .glass-card .full-seek,#full .glass-card .vol-ic{filter:drop-shadow(0 3px 5px rgba(0,0,0,.55)) drop-shadow(0 10px 18px rgba(0,0,0,.35))}
+  #full .glass-card .play{box-shadow:none!important}
+  #full .glass-card input[type=range]{filter:drop-shadow(0 4px 6px rgba(0,0,0,.45))}
+  #full .glass-card input[type=range]::-webkit-slider-thumb{box-shadow:0 5px 12px rgba(0,0,0,.6),0 1px 3px rgba(0,0,0,.5)}
+  #full .glass-card input[type=range]::-webkit-slider-runnable-track{box-shadow:inset 0 1px 3px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.08)}
+  #full .full-title,#full .full-artist{text-shadow:0 4px 18px rgba(0,0,0,.55)}
+}
