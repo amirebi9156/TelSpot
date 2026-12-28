@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -22,6 +23,7 @@ import access
 from aiogram.exceptions import TelegramBadRequest
 import collections_  # creates the colls tables
 import favorites
+import lyrics as lyr_mod
 import music
 from core import (CHAT_ID, DB_PATH, FAV_TOPIC_NAME, PICKS_TOPIC_NAME, RELEASES_TOPIC_NAME, STORAGE_CHAT_ID, _env, db, is_owner,
                   scope_where, sk, tg_call, user_ws, ws_ids, ws_title, can_manage)
@@ -425,6 +427,46 @@ async def cover_path(chat: int, msg: int) -> Path | None:
     return p if data else None
 
 
+_LRC = re.compile(r"\[(\d+):(\d+(?:\.\d+)?)\]")
+
+
+def parse_lrc(text: str) -> list[dict]:
+    out = []
+    for line in (text or "").splitlines():
+        stamps = _LRC.findall(line)
+        body = _LRC.sub("", line).strip()
+        for mm, ss in stamps:
+            out.append({"t": round(int(mm) * 60 + float(ss), 2), "x": body})
+    out.sort(key=lambda d: d["t"])
+    return out
+
+
+async def lyrics_for(chat: int, msg: int) -> dict:
+    key = key_of_msg(chat, msg)
+    artist, title, dur = meta_of(key) if key else ("", "", 0)
+    if not title:
+        return {"none": True}
+    p = CACHE / "lyrics" / (hashlib.sha1(f"{artist}|{title}".lower().encode()).hexdigest()[:20] + ".json")
+    if p.exists():
+        try:
+            d = json.loads(p.read_text("utf-8"))
+            if d.get("lines") or d.get("plain") or d.get("instrumental") or time.time() - p.stat().st_mtime < MISS_TTL:
+                return d
+        except Exception:
+            pass
+    async with aiohttp.ClientSession() as s:
+        raw = await lyr_mod.find_lyrics(s, artist, title, dur)
+    d: dict = {"none": True}
+    if raw:
+        lines = parse_lrc(raw.get("syncedLyrics") or "")
+        d = {"lines": lines, "plain": raw.get("plainLyrics") or "", "instrumental": bool(raw.get("instrumental")) and not lines}
+        if not (lines or d["plain"] or d["instrumental"]):
+            d = {"none": True}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, ensure_ascii=False), "utf-8")
+    return d
+
+
 # ------------------------------------------------------------------ http
 def build_app(bot: Bot) -> web.Application:
     @web.middleware
@@ -563,6 +605,15 @@ def build_app(bot: Bot) -> web.Application:
             raise web.HTTPNotFound()
         return web.FileResponse(p, headers={"Cache-Control": "private, max-age=604800"})
 
+    async def lyrics_api(req):
+        chat = need_group(req, auth(req))
+        try:
+            d = await asyncio.wait_for(lyrics_for(chat, int(req.query.get("id", "0"))), 20)
+        except Exception as e:
+            log.info("player lyrics failed: %s", e)
+            d = {"none": True, "error": True}
+        return web.json_response(d, headers={"Cache-Control": "private, max-age=3600"})
+
     async def logout(req):
         uid = current_uid(req)
         if uid:
@@ -573,7 +624,7 @@ def build_app(bot: Bot) -> web.Application:
     app = web.Application(middlewares=[secure])
     app.add_routes([web.get("/", index), web.get("/login", login), web.get("/api/state", state), web.get("/api/groups", groups),
                     web.get("/api/topics", topics), web.get("/api/tracks", tracks), web.get("/api/audio", audio),
-                    web.get("/api/cover", cover), web.get("/api/colls", colls), web.post("/api/react", react),
+                    web.get("/api/cover", cover), web.get("/api/lyrics", lyrics_api), web.get("/api/colls", colls), web.post("/api/react", react),
                     web.post("/api/logout", logout)])
     app.router.add_static("/", RENDERER, show_index=False)
     return app

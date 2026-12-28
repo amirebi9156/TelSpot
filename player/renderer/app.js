@@ -16,6 +16,7 @@ const ICON = {
   heartOn: ['f', '<path d="M12 20.3s-7.6-4.7-9.3-9.5C1.5 7.4 3.6 4.6 6.6 4.6c1.9 0 3.5 1 5.4 3 1.9-2 3.5-3 5.4-3 3 0 5.1 2.8 3.9 6.2-1.7 4.8-9.3 9.5-9.3 9.5z"/>'],
   more: ['f', '<circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/>'],
   check: ['s', '<path d="m5 12.5 4.5 4.5L19 7.5"/>'],
+  lyr: ['s', '<path d="M4 6h16M4 11h10M4 16h16M4 21h8"/>'],
   menu: ['s', '<path d="M4 7h16M4 12h16M4 17h16"/>'],
   down: ['s', '<path d="m6 9 6 6 6-6"/>'],
   close: ['s', '<path d="M6 6l12 12M18 6 6 18"/>'],
@@ -437,3 +438,45 @@ $('#btnSettings').onclick = async () => {
 };
 
 if (new URLSearchParams(location.search).has('mock') && !window.api) { const s = document.createElement('script'); s.src = 'mock.js'; s.onload = boot; document.head.append(s); } else boot();
+
+
+/* ---------- synced lyrics ---------- */
+const LY = { on: false, key: '', lines: [], plain: '', cur: -1, sc: 0 };
+const lyrIn = () => $('#lyrIn');
+function lyrMsg(t) { lyrIn().className = 'lyr-in msg'; lyrIn().textContent = t; LY.lines = []; LY.cur = -1; }
+async function loadLyrics() {
+  const t = S.playing; if (!t) return;
+  const key = t.chat + ':' + t.id; if (key === LY.key) return; LY.key = key; lyrMsg('…');
+  let d; try { d = await api.lyrics({ chat: t.chat, id: t.id }); } catch { d = { none: true }; }
+  if (LY.key !== key) return;
+  if (d.lines && d.lines.length) {
+    LY.lines = d.lines; LY.cur = -1; const box = lyrIn(); box.className = 'lyr-in'; box.textContent = '';
+    d.lines.forEach((l, i) => { const e = document.createElement('div'); e.className = 'll' + (l.x ? '' : ' gap'); e.dir = 'auto'; e.textContent = l.x || '♪'; e.onclick = () => { audio.currentTime = l.t; if (audio.paused) audio.play(); }; e.dataset.i = i; box.appendChild(e); });
+    lyrSync(true);
+  } else if (d.plain) { const box = lyrIn(); box.className = 'lyr-in plain'; box.textContent = d.plain; LY.lines = []; $('#lyr').scrollTop = 0; }
+  else if (d.instrumental) lyrMsg('Instrumental ♪');
+  else lyrMsg(d.error ? 'Could not load lyrics.' : 'No lyrics found for this song.');
+}
+function lyrSync(jump) {
+  if (!LY.on || !LY.lines.length) return;
+  const ct = audio.currentTime + 0.25; let lo = 0, hi = LY.lines.length - 1, i = -1;
+  while (lo <= hi) { const m = (lo + hi) >> 1; if (LY.lines[m].t <= ct) { i = m; lo = m + 1; } else hi = m - 1; }
+  if (i === LY.cur) return; LY.cur = i;
+  const kids = lyrIn().children; for (const k of kids) k.classList.remove('on', 'past');
+  for (let j = 0; j < kids.length; j++) if (j < i) kids[j].classList.add('past');
+  const el = kids[i]; if (!el) return; el.classList.add('on');
+  const box = $('#lyr'); const target = el.offsetTop - box.clientHeight / 2 + el.offsetHeight / 2;
+  box.scrollTo({ top: Math.max(0, target), behavior: jump ? 'auto' : 'smooth' });
+}
+function lyrToggle(on) {
+  LY.on = on === undefined ? !LY.on : on; $('#full').classList.toggle('lyr-on', LY.on); $('#fLyr').classList.toggle('on', LY.on);
+  LY.on ? (loadLyrics(), LY.cur = -1, lyrSync(true)) : 0;
+  try { LS.set('lyr', LY.on ? 1 : 0); } catch {}
+}
+$('#fLyr').onclick = () => lyrToggle();
+$('#bLyr').onclick = () => { openFull(true); if (!LY.on) lyrToggle(true); screen(true); };
+audio.addEventListener('timeupdate', () => lyrSync(false));
+audio.addEventListener('seeked', () => lyrSync(true));
+const _pn = paintNow; paintNow = async function (t) { LY.key = ''; if (LY.on) loadLyrics(); return _pn.apply(this, arguments); };
+document.addEventListener('keydown', (e) => { if (e.code === 'KeyL' && fullOpen() && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) lyrToggle(); });
+try { if (LS.get('lyr', 0)) { LY.on = true; $('#full').classList.add('lyr-on'); $('#fLyr').classList.add('on'); } } catch {}
