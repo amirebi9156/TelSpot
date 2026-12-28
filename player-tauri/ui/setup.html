@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost">
+<title>Tel Spot Player</title><link rel="icon" href="favicon.png"><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="screen"><div class="card">
+  <img class="card-logo" src="logo.png" alt="Tel Spot">
+  <h2>Connect to your bot</h2>
+  <p>In Telegram, open your Tel Spot bot and send <b>/player</b>. Right-click <b>Open the player</b> → <i>Copy link address</i> and paste it here. This needs no Telegram API key.</p>
+  <label>Link from the bot</label>
+  <input id="link" type="text" placeholder="http://your-server:8088/login?t=…" spellcheck="false">
+  <div class="err" id="err"></div>
+  <details id="pxd"><summary>Proxy / VPN (use this if it says "Cannot reach the server")</summary>
+    <input id="proxy" type="text" placeholder="socks5://127.0.0.1:10808" spellcheck="false" style="margin-top:8px">
+    <p class="hint" style="margin:6px 0 0;font-size:12px;opacity:.7">The address of the proxy your VPN app opens on this computer (v2rayN: socks5://127.0.0.1:10808, Nekoray: 2080, Clash: 7890). Leave empty to use the Windows settings.</p></details>
+  <button class="btn" id="go">Connect</button>
+</div></div>
+<script src="shim.js"></script>
+<script src="setup.js"></script>
+</body></html>
