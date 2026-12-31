@@ -553,3 +553,4 @@ button.ghost.hbtn.on{color:#ff4d6d}
 }
 #full:not(.hidden):not(.closing){animation:fopen .75s cubic-bezier(.2,.8,.2,1)}
 @keyframes fopen{from{opacity:0;transform:translateY(5vh) scale(.96);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+#fullFrom{display:none!important}
