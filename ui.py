@@ -484,10 +484,13 @@ AUDIO_EXTS = {".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac", 
 async def offer_clip(bot: Bot, m: Message) -> None:
     """A tagged music file: ask whether to identify it or fetch its lyrics. Anything else: identify."""
     a = m.audio
-    if a and (a.title or a.performer or " - " in (a.file_name or "")):
+    f = clip_of(m)
+    if a or (m.document and f):  # a music file: offer the Feed as well
+        tagged = a and (a.title or a.performer or " - " in (a.file_name or ""))
+        rows = [[B("📥  Add to Feed", "rf", style="primary")],
+                [B("🎶  Identify the song", "rc"), *([B("📝  Lyrics", "rl")] if tagged else [])]]
         return await tg_call(lambda: bot.send_message(
-            m.chat.id, "What do you want from this file?", reply_to_message_id=m.message_id,
-            reply_markup=KB([[B("🎶  Identify the song", "rc", style="primary"), B("📝  Lyrics", "rl")]])))
+            m.chat.id, "What do you want from this file?", reply_to_message_id=m.message_id, reply_markup=KB(rows)))
     await recognize_clip(bot, m)
 
 
@@ -1513,6 +1516,18 @@ async def on_callback(cb: CallbackQuery, bot: Bot) -> None:
         text, kb = await main_menu(bot, ws_of(msg.chat, uid), uid, msg.chat.type == "private")
         return await edit(cb, text, kb)
 
+    if cmd == "rf":
+        import feed
+        src = msg.reply_to_message
+        if not src or not (src.audio or src.document):
+            return await cb.answer("Send the file again.", show_alert=True)
+        got = feed.add_message(src, uid)
+        await cb.answer("Added to Feed 📥 (open it in the player)" if got and got[1] else "Already in the Feed", show_alert=False)
+        try:
+            await msg.delete()
+        except Exception:
+            pass
+        return
     if cmd in ("rc", "rl"):
         src = msg.reply_to_message
         if not src or not clip_of(src):

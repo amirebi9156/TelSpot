@@ -122,7 +122,7 @@ function showEmpty(msg) { $('#rows').replaceChildren(); const e = $('#empty'); e
 function renderTopics() {
   const nav = $('#topics'); nav.replaceChildren(); const q = ($('#topicSearch').value || '').trim().toLowerCase();
   const list = S.topics.filter((t) => !q || String(t.title).toLowerCase().includes(q));
-  const isSpecial = (t) => typeof t.id === 'string' && (t.id === 'fav' || t.id === 'picks' || t.id === 'rel' || t.id.startsWith('c:'));
+  const isSpecial = (t) => typeof t.id === 'string' && (t.id === 'fav' || t.id === 'picks' || t.id === 'rel' || t.id === 'feed' || t.id.startsWith('c:'));
   const groups = typeof (S.topics[0] || {}).id === 'string' ? [['Collections', list.filter(isSpecial)], ['Playlists', list.filter((t) => !isSpecial(t))]] : [['Topics', list]];
   for (const [name, items] of groups) {
     if (!items.length) continue; nav.append(el('div', 'side-h', name));
