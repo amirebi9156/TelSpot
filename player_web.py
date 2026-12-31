@@ -23,7 +23,6 @@ import access
 from aiogram.exceptions import TelegramBadRequest
 import collections_  # creates the colls tables
 import favorites
-import feed
 import lyrics as lyr_mod
 import music
 from core import (CHAT_ID, DB_PATH, FAV_TOPIC_NAME, PICKS_TOPIC_NAME, RELEASES_TOPIC_NAME, STORAGE_CHAT_ID, _env, db, is_owner,
@@ -177,8 +176,6 @@ def topics_of(chat: int) -> list[dict]:
             out.append({"id": "p:" + pid, "title": name or pid, "emoji": "🎧"})
     for emoji, name in db.execute("SELECT emoji, name FROM colls WHERE chat_id=? ORDER BY rowid", (chat,)):
         out.append({"id": "c:" + emoji, "title": name or emoji, "emoji": emoji})
-    if feed.count():
-        out.append({"id": "feed", "title": "Feed", "emoji": "📥"})
     cond, args = scope_where(chat, "key")
     if db.execute(f"SELECT 1 FROM favs WHERE {cond} LIMIT 1", args).fetchone():
         out.append({"id": "fav", "title": FAV_TOPIC_NAME.split(" ", 1)[-1], "emoji": "❤️"})
@@ -197,8 +194,6 @@ def first_msg(chat: int, key: str) -> int | None:
 def rows_of(chat: int, topic: str) -> list[tuple[int, str]]:
     """(message id, unscoped song key) of every song in a topic, newest first."""
     rows: list[tuple[int, str]] = []
-    if topic == "feed":
-        return feed.rows()
     cond, args = scope_where(chat, "playlist_id")
     if topic.startswith("p:"):
         pid = topic[2:]
@@ -233,8 +228,6 @@ def rows_of(chat: int, topic: str) -> list[tuple[int, str]]:
 
 
 def key_of_msg(chat: int, msg: int) -> str | None:
-    if msg < 0:
-        return feed.key(-msg) if feed.exists(-msg) else None
     r = db.execute("SELECT key FROM audios WHERE chat_id=? AND msg_id=?", (chat, msg)).fetchone()
     if r:
         return r[0]
@@ -296,11 +289,6 @@ def learn_meta(key: str | None, a) -> None:
 
 
 async def file_id_for(bot: Bot, chat: int, msg: int, uid: int) -> tuple[str, str]:
-    if msg < 0:
-        r = feed.file_of(-msg)
-        if not r:
-            raise web.HTTPNotFound(text="Unknown song")
-        return r
     r = db.execute("SELECT file_id, mime FROM player_files WHERE chat_id=? AND msg_id=?", (chat, msg)).fetchone()
     if r:
         return r[0], r[1] or ""
@@ -535,11 +523,11 @@ def build_app(bot: Bot) -> web.Application:
         favs = {k for (k,) in db.execute(f"SELECT key FROM favs WHERE {c2}", a2)}  # stored (scoped) keys
         cmap = coll_map(chat)
         for m, k in rows_of(chat, req.query.get("topic", "")):
-            if off and ((m <= off) if m < 0 else (m >= off)):
+            if off and m >= off:
                 continue
             artist, title, dur = meta_of(k)
-            out.append({"id": m, "title": title, "artist": artist, "duration": dur, "fav": sk(chat, (favorites.song_key(chat, m, loose=True) if m > 0 else None) or k) in favs,
-                        "colls": cmap.get((favorites.song_key(chat, m) if m > 0 else None) or k, [])})
+            out.append({"id": m, "title": title, "artist": artist, "duration": dur, "fav": sk(chat, favorites.song_key(chat, m, loose=True) or k) in favs,
+                        "colls": cmap.get(favorites.song_key(chat, m) or k, [])})
             if len(out) >= lim:
                 break
         return web.json_response(out)
@@ -561,8 +549,6 @@ def build_app(bot: Bot) -> web.Application:
             raise web.HTTPBadRequest()
         if chat not in groups_of(uid):
             raise web.HTTPForbidden()
-        if msg < 0:
-            raise web.HTTPConflict(text="Hearts for Feed songs are coming soon.")
         key = key_of_msg(chat, msg)
         if not key:
             raise web.HTTPNotFound(text="Unknown song")
