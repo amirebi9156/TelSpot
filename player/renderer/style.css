@@ -546,10 +546,10 @@ button.ghost.hbtn.on{color:#ff4d6d}
 #btnFullClose:hover{color:rgba(255,255,255,.85);background:rgba(255,255,255,.08)!important;transform:translateY(2px)}
 #btnFullClose:active{transform:translateY(5px) scale(.94)}
 #full{transition:none}
-#full.closing{animation:fclose .42s cubic-bezier(.4,0,.2,1) forwards;pointer-events:none}
+#full.closing{animation:fclose .8s cubic-bezier(.4,0,.2,1) forwards;pointer-events:none}
 @keyframes fclose{
   0%{opacity:1;transform:none;filter:none;border-radius:0}
   100%{opacity:0;transform:translateY(7vh) scale(.94);filter:blur(10px);border-radius:36px}
 }
-#full:not(.hidden):not(.closing){animation:fopen .45s cubic-bezier(.2,.8,.2,1)}
+#full:not(.hidden):not(.closing){animation:fopen .75s cubic-bezier(.2,.8,.2,1)}
 @keyframes fopen{from{opacity:0;transform:translateY(5vh) scale(.96);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}

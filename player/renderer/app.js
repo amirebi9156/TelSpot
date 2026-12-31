@@ -348,7 +348,7 @@ let fullPushed = false;
 const mobileUI = () => innerWidth <= 820;
 function openFull(on) {
   const F = $('#full');
-  if (!on && !F.classList.contains('hidden')) { F.classList.add('closing'); clearTimeout(openFull.t); openFull.t = setTimeout(() => { F.classList.remove('closing'); F.classList.add('hidden'); }, 420); }
+  if (!on && !F.classList.contains('hidden')) { F.classList.add('closing'); clearTimeout(openFull.t); openFull.t = setTimeout(() => { F.classList.remove('closing'); F.classList.add('hidden'); }, 800); }
   else if (on) { clearTimeout(openFull.t); F.classList.remove('closing', 'hidden'); }
   if (on) { paintNext(); if (window.TSNative) screen(true); if (mobileUI() && !fullPushed) { try { history.pushState({ f: 1 }, ''); fullPushed = true; } catch {} } }
   else { screen(false); if (fullPushed) { fullPushed = false; try { if (history.state && history.state.f) history.back(); } catch {} } }
